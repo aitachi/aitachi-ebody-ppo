@@ -18,24 +18,118 @@ def pelvis_height(
   env: ManagerBasedRlEnv,
   asset_cfg,
   target_height: float,
-  std: float = 0.15,
+  std: float = 0.12,
 ) -> torch.Tensor:
   """Dense reward for raising the pelvis toward nominal standing height.
 
   Linear in height (gradient everywhere, unlike an exp kernel which is
-  flat when lying) plus a bonus term near the target.
+  flat when lying) plus a bonus term near the target. Mixture 0.5/0.5:
+  the linear term bootstraps from lying, the equal-weight exp term makes
+  a full stand clearly better than a half-squat.
   """
   asset: Entity = env.scene[asset_cfg.name]
   height = asset.data.root_link_pos_w[:, 2]
   linear = torch.clamp(height / target_height, min=0.0, max=1.0)
   bonus = torch.exp(-torch.square((height - target_height) / std))
-  return 0.7 * linear + 0.3 * bonus
+  return 0.5 * linear + 0.5 * bonus
 
 
 def pelvis_height_obs(env: ManagerBasedRlEnv, asset_cfg, scale: float = 1.0):
   """Normalized pelvis world height observation."""
   asset: Entity = env.scene[asset_cfg.name]
   return (asset.data.root_link_pos_w[:, 2:3]) / scale
+
+
+##
+# Get-up task rewards ported from HoST (Sage-PhysicalAI/HoST, RSS 2025).
+##
+
+
+def torso_upright(
+  env: ManagerBasedRlEnv,
+  asset_cfg,
+  std: float = 0.7,
+) -> torch.Tensor:
+  """Smooth torso-uprightness reward on projected gravity z.
+
+  exp kernel with std 0.7 keeps a gradient while lying (0.13), unlike the
+  default upright term which is ~0 off-vertical.
+  """
+  asset: Entity = env.scene[asset_cfg.name]
+  gz = asset.data.projected_gravity_b[:, 2]
+  return torch.exp(-torch.square((-gz - 1.0) / std))
+
+
+def torso_height(
+  env: ManagerBasedRlEnv,
+  asset_cfg,
+  target_height: float = 1.0,
+  std: float = 0.25,
+) -> torch.Tensor:
+  """Dense torso height reward (hybrid linear + exp, HoST head-height analog)."""
+  asset: Entity = env.scene[asset_cfg.name]
+  z = asset.data.body_link_pos_w[:, asset_cfg.body_ids, 2].squeeze(-1)
+  linear = torch.clamp(z / target_height, min=0.0, max=1.0)
+  bonus = torch.exp(-torch.square((z - target_height) / std))
+  return 0.5 * linear + 0.5 * bonus
+
+
+def feet_under_base(
+  env: ManagerBasedRlEnv,
+  asset_cfg,
+  base_cfg,
+  sigma: float = 2.0,
+  max_foot_z: float = 0.3,
+  min_pelvis_z: float = 0.45,
+) -> torch.Tensor:
+  """Reward feet pulling underneath the base while getting up (HoST style)."""
+  asset: Entity = env.scene[asset_cfg.name]
+  feet_xy = asset.data.body_link_pos_w[:, asset_cfg.body_ids, :2]
+  feet_z = asset.data.body_link_pos_w[:, asset_cfg.body_ids, 2]
+  base_xy = env.scene[base_cfg.name].data.root_link_pos_w[:, None, :2]
+  pelvis_z = env.scene[base_cfg.name].data.root_link_pos_w[:, 2:3]
+  d2 = torch.square(feet_xy - base_xy).sum(dim=-1)
+  reward = torch.exp(-sigma * d2)
+  gate = (feet_z < max_foot_z).float() * (pelvis_z > min_pelvis_z).float()
+  return (reward * gate).mean(dim=-1)
+
+
+def shank_vertical(
+  env: ManagerBasedRlEnv,
+  asset_cfg,
+  base_cfg,
+  std: float = 0.2,
+  min_pelvis_z: float = 0.45,
+) -> torch.Tensor:
+  """Reward vertical shanks (knee above ankle) once the pelvis is up.
+
+  knee bodies come from asset_cfg, ankle bodies from base_cfg.
+  """
+  asset: Entity = env.scene[asset_cfg.name]
+  knee_z = asset.data.body_link_pos_w[:, asset_cfg.body_ids, 2]
+  knee_pos = asset.data.body_link_pos_w[:, asset_cfg.body_ids, :]
+  ankle = env.scene[base_cfg.name]
+  ankle_ids = base_cfg.body_ids
+  ankle_pos = ankle.data.body_link_pos_w[:, ankle_ids, :]
+  shank = knee_pos - ankle_pos
+  vertical = shank[:, :, 2] / shank.norm(dim=-1).clamp(min=1e-6)
+  reward = torch.exp(-torch.square((vertical - 1.0) / std)).mean(dim=-1)
+  pelvis_z = env.scene[asset_cfg.name].data.root_link_pos_w[:, 2]
+  return reward * (pelvis_z > min_pelvis_z).float()
+
+
+def ankles_flat(
+  env: ManagerBasedRlEnv,
+  asset_cfg,
+  std: float = 0.15,
+  min_pelvis_z: float = 0.45,
+) -> torch.Tensor:
+  """Reward flat feet (ankle pitch/roll near zero) once the pelvis is up."""
+  asset: Entity = env.scene[asset_cfg.name]
+  ankle_pos = asset.data.joint_pos[:, asset_cfg.joint_ids].abs().mean(dim=-1)
+  reward = torch.exp(-torch.square(ankle_pos / std))
+  pelvis_z = asset.data.root_link_pos_w[:, 2]
+  return reward * (pelvis_z > min_pelvis_z).float()
 
 
 def dance_phase(env: ManagerBasedRlEnv, period: float) -> torch.Tensor:

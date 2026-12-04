@@ -9,14 +9,21 @@ All three tasks build on the official Unitree G1 flat-terrain velocity task:
 import math
 
 from mjlab.managers.curriculum_manager import CurriculumTermCfg
+from mjlab.managers.event_manager import EventTermCfg
 from mjlab.managers.observation_manager import ObservationTermCfg
 from mjlab.managers.reward_manager import RewardTermCfg
 from mjlab.managers.scene_entity_config import SceneEntityCfg
 from mjlab.tasks.custom.mdp import (
+  ankles_flat,
   dance_phase,
   dance_rhythm,
+  feet_under_base,
   pelvis_height,
   pelvis_height_obs,
+  pull_up_force,
+  shank_vertical,
+  torso_height,
+  torso_upright,
 )
 from mjlab.tasks.velocity import mdp
 from mjlab.tasks.velocity.config.g1.env_cfgs import unitree_g1_flat_env_cfg
@@ -104,7 +111,9 @@ def getup_env_cfg(play: bool = False):
 
   cfg.events["foot_friction"].params["ranges"] = (0.9, 1.4)
 
-  # Spawn fallen: pelvis near the ground, random orientation.
+  # Spawn fully-lying (reliable v2 recipe). The two anti-squat gradients are
+  # the 0.5/0.5 height mixture (std 0.12, w 3.5) and the loosened pose term
+  # (std 0.25, w 2.0) — the earlier half-squat plateau had neither.
   cfg.events["reset_base"].params["pose_range"] = {
     "x": (-0.5, 0.5),
     "y": (-0.5, 0.5),
@@ -133,20 +142,90 @@ def getup_env_cfg(play: bool = False):
   # Termination: episodes only end by timeout (robot starts fallen).
   cfg.terminations.pop("fell_over", None)
 
-  # Get-up rewards: dense pelvis height + upright + standing pose.
+  # Get-up rewards v3, ported from HoST (Sage-PhysicalAI/HoST, RSS 2025
+  # Best Systems Paper Finalist; G1-specific config) with mjlab adaptations:
+  #   - assistive pull-up force event (annealed 100N -> 0)
+  #   - task: torso orientation + torso height + pelvis height (all dense)
+  #   - style (gated at pelvis z>0.45): shank vertical, feet under base,
+  #     ankles flat — shape the sit-up -> pivot -> stand phases
   cfg.rewards["getup_height"] = RewardTermCfg(
     func=pelvis_height,
-    weight=3.0,
+    weight=3.5,
     params={
       "asset_cfg": SceneEntityCfg("robot"),
       "target_height": 0.75,
-      "std": 0.15,
+      "std": 0.12,
     },
   )
-  cfg.rewards["upright"].weight = 2.0
-  cfg.rewards["pose"].weight = 1.5
+  cfg.rewards["torso_upright"] = RewardTermCfg(
+    func=torso_upright,
+    weight=2.0,
+    params={"asset_cfg": SceneEntityCfg("robot"), "std": 0.7},
+  )
+  cfg.rewards["torso_height"] = RewardTermCfg(
+    func=torso_height,
+    weight=2.0,
+    params={
+      "asset_cfg": SceneEntityCfg("robot", body_names=("torso_link",)),
+      "target_height": 1.0,
+      "std": 0.25,
+    },
+  )
+  cfg.rewards["feet_under_base"] = RewardTermCfg(
+    func=feet_under_base,
+    weight=2.5,
+    params={
+      "asset_cfg": SceneEntityCfg(
+        "robot", body_names=("left_ankle_roll_link", "right_ankle_roll_link")
+      ),
+      "base_cfg": SceneEntityCfg("robot"),
+      "sigma": 2.0,
+      "max_foot_z": 0.3,
+      "min_pelvis_z": 0.45,
+    },
+  )
+  cfg.rewards["shank_vertical"] = RewardTermCfg(
+    func=shank_vertical,
+    weight=4.0,
+    params={
+      "asset_cfg": SceneEntityCfg("robot", body_names=("left_knee_link", "right_knee_link")),
+      "base_cfg": SceneEntityCfg(
+        "robot", body_names=("left_ankle_roll_link", "right_ankle_roll_link")
+      ),
+      "std": 0.2,
+      "min_pelvis_z": 0.45,
+    },
+  )
+  cfg.rewards["ankles_flat"] = RewardTermCfg(
+    func=ankles_flat,
+    weight=4.0,
+    params={
+      "asset_cfg": SceneEntityCfg(
+        "robot", joint_names=(".*_ankle_pitch_joint", ".*_ankle_roll_joint")
+      ),
+      "std": 0.15,
+      "min_pelvis_z": 0.45,
+    },
+  )
+
+  cfg.rewards["upright"].weight = 0.0  # replaced by torso_upright.
+  cfg.rewards["pose"].weight = 1.0
+  cfg.rewards["pose"].params["std_standing"] = {".*": 0.25}
   cfg.rewards["track_linear_velocity"].weight = 0.5
   cfg.rewards["track_angular_velocity"].weight = 0.5
+
+  # Assistive pull-up force while not upright, annealed over training
+  # (HoST pull_force curriculum; runs every step and clears itself at 0).
+  cfg.events["pull_up_force"] = EventTermCfg(
+    func=pull_up_force,
+    mode="step",
+    params={
+      "asset_cfg": SceneEntityCfg("robot", body_names=("torso_link",)),
+      "force_start": 150.0,
+      "force_hold_steps": 2000 * 24,
+      "force_end_steps": 4200 * 24,
+    },
+  )
 
   # Height observation so the policy knows how high the pelvis is.
   height_obs = ObservationTermCfg(
@@ -156,6 +235,9 @@ def getup_env_cfg(play: bool = False):
   cfg.observations["actor"].terms["pelvis_height"] = height_obs
   cfg.observations["critic"].terms["pelvis_height"] = height_obs
 
+  # Evaluation/play mode: no assistive force.
+  if play:
+    cfg.events.pop("pull_up_force", None)
   cfg.curriculum = {}
   return cfg
 

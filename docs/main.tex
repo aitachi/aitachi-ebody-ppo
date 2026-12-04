@@ -97,7 +97,7 @@
 倒退 & Custom-Backward-Flat-Unitree-G1 & 3000 & $\approx$2.9亿 & 75.9 & 直立倒退,双腿后交替,躯干自然后仰 \\
 跳舞 & Custom-Dance-Flat-Unitree-G1 & 3000 & $\approx$2.9亿 & 154.9 & 原地抬臂摆动+扭腰,编舞跟踪95\% \\
 跑步 & Custom-Run-Flat-Unitree-G1 & 4500 & $\approx$4.4亿 & 92.5 & 前倾大步幅奔跑,速度误差0.23m/s \\
-站起 & Custom-Getup-Flat-Unitree-G1 & 3000 & $\approx$2.9亿 & 69.5 & 躺地出生$\to$8s内起身直立 \\
+站起 & Custom-Getup-Flat-Unitree-G1 & 4500 & $\approx$4.4亿 & 314.6 & 躺地出生$\to$\textbf{3s内完全直立}(v3) \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -117,7 +117,11 @@
 01:27 & 诊断: 跑步陷入``原地站立''局部最优 & 实际速度误差 1.95 m/s \\
 02:07 & 诊断: 站起奖励梯度消失(躺地$\approx$0) & 高度奖励 0.009 \\
 02:07 & 修复: 跑步速度课程+核放宽;站起稠密奖励+高度观测 & 队列3 重训 \\
-03:24 & 五任务训练全部完成 & 跑步误差 0.23m/s,站起奖励 1.55 \\
+03:24 & 五任务训练全部完成 & 跑步误差 0.23m/s \\
+12-04 & \textcolor{black!60}{需求方复核: 站起为\textbf{半蹲局部最优}(骨盆0.5m)} & 视觉+奖励值双重确认 \\
+12-04 & 站起 v2 重训(加压/从零/反向课程/热启动均失败) & 4 次实验定位根因 \\
+12-05 & \textbf{v3: 移植 HoST(RSS 2025)奖励设计} & 辅助力课程+6项塑形奖励 \\
+00:10 & 站起 v3 训练完成(力归零后仍稳定) & 高度奖励 \textbf{3.33/3.5, 3s 完全站起} \\
 03:25--05:05 & 最终视频渲染 + 逐帧视觉验证 & 5 个 \dat{*\_final.mp4} 全部通过 \\
 \bottomrule
 \end{tabular}
@@ -337,12 +341,31 @@ r_{\text{dance}}=\exp\!\Big(-\frac{1}{n}\sum_j\Big(\frac{q_j-q^{\text{ref}}_j}{0
 \caption{跳舞编舞的关节设计:左=相位轮盘(结构一目了然),右=25 个驱动关节幅度(踝 4 关节为 0)}
 \end{figure}
 
-\subsection{摔倒站起:躺地出生 $\to$ 起身}
-\textbf{任务设定}:基座重置取相对默认站立的偏移 $z\in(-0.65,-0.50)$(骨盆高 $0.793\to$ 约 0.15$\sim$0.29m 贴地)、roll $\mathcal{U}(-\pi,\pi)$、pitch $\mathcal{U}(\pm\pi/2)$、yaw 随机——每次出生都是一个随机躺向;\textbf{移除摔倒终止}(回合只按 20s 超时结束,否则策略永远没有时间完成起身)、移除推扰。奖励核心为稠密骨盆高度奖励(v2,见 \S5.3):
-\begin{equation}
-r_{\text{height}}=0.7\,\underbrace{\text{clip}\Big(\frac{z_{\text{pelvis}}}{0.75},0,1\Big)}_{\text{线性:躺地即有信号}}+0.3\,\underbrace{\exp\Big(-\frac{(z_{\text{pelvis}}-0.75)^2}{0.15^2}\Big)}_{\text{指数:精修最终高度}},\qquad w=3.0
-\end{equation}
-配合直立($w{=}2$)、站姿($w{=}1.5$)、原地保持($w{=}0.5$)与\textbf{骨盆高度观测} $z/0.8$。\textbf{为什么要高度观测}:奖励依赖的量必须在观测里可见,否则策略不知道``抬到多高了、还要不要继续抬'';加入后策略可精确判定起身完成时刻并转入稳态站立。
+\subsection{摔倒站起:躺地出生 $\to$ 完全站起(v3, HoST 移植)}
+\textbf{任务设定}:基座重置取相对默认站立的偏移 $z\in(-0.65,-0.50)$(骨盆高 $0.793\to$ 约 0.15$\sim$0.29m 贴地)、roll $\mathcal{U}(-\pi,\pi)$、pitch $\mathcal{U}(\pm\pi/2)$、yaw 随机——每次出生都是一个随机躺向;\textbf{移除摔倒终止}(回合只按 20s 超时结束)与推扰,保留骨盆高度观测 $z/0.8$。
+
+v1/v2 的纯高度奖励收敛于半蹲局部最优(\S5.3)。v3 \textbf{完整移植 HoST}(Sage-PhysicalAI/HoST, RSS 2025 Best Systems Paper Finalist,G1 专用配置)的两大机制:
+
+\textbf{(1) 辅助上拉力课程}(\dat{pull\_up\_force}, 每步事件):躺地/蹲姿(躯干倾斜 \textbf{或} 骨盆$<$0.6m)时对 torso 施加 $+Z$ 恒力,\textbf{150N}(约 44\% 体重)保持 2000 迭代 $\to$ 4200 迭代线性退零。作用:让策略在训练早期反复\textbf{体验站立状态},再逐步撤去辅助。门控的``或骨盆高度''条件是关键修复——仅按躯干朝向门控时,坐直后力即消失,策略卡死坐姿。
+
+\textbf{(2) 六项稠密/门控塑形奖励}(骨盆 $>$0.45m 后门控项激活,塑造``坐起$\to$撑地转体$\to$站起''的中间相位):
+\begin{table}[h]\centering\footnotesize
+\caption{站起 v3 奖励项(HoST 移植)}
+\begin{tabular}{@{}llrl@{}}
+\toprule
+奖励项 & 形式 & 权重 & 作用 \\
+\midrule
+getup\_height & $0.5\,\text{clip}(z_{\text{pelvis}}/0.75)+0.5\,e^{-((z-0.75)/0.12)^2}$ & 3.5 & 骨盆高度(稠密+精修) \\
+torso\_upright & $\exp(-(({-g_z}-1)/0.7)^2)$ & 2.0 & 躺地 0.13$\to$直立 1.0,处处有梯度 \\
+torso\_height & $0.5\,\text{clip}(z_{\text{torso}}/1.0)+0.5\,e^{-((z-1.0)/0.25)^2}$ & 2.0 & 强制``坐起挺身''(区别于只抬骨盆) \\
+shank\_vertical & $\exp(-((v_{\text{knee}\to\text{ankle},z}-1)/0.2)^2)$,门控 & 4.0 & 小腿竖直(撑起相位) \\
+ankles\_flat & $\exp(-(\bar{|q|}_{\text{ankle}}/0.15)^2)$,门控 & 4.0 & 脚掌放平(HoST ground\_parallel 对应) \\
+feet\_under\_base & $\exp(-2\|\mathbf{x}_{\text{foot}}-\mathbf{x}_{\text{base}}\|^2)$,门控 & 2.5 & 双脚收拢于体下 \\
+\midrule
+pose($\sigma{=}0.25$)/原地跟踪/正则项 & 见速度任务表 & 1.0/0.5/同 & 站姿先验与稳态 \\
+\bottomrule
+\end{tabular}
+\end{table}
 
 \subsection{跑步:速度课程}
 \begin{figure}[h]\centering
@@ -456,17 +479,57 @@ v2 的 $0.7\times$线性项让躺地即得 $0.7\times0.27\approx0.19$ 的基础�
 \addlegendentry{v2}
 \end{axis}
 \end{tikzpicture}
-\caption{站起修复前后:起点奖励从 $\approx0$ 提到 0.19,学习曲线斜率立现}
+\caption{站起 v1 vs v2:稠密化解决了``梯度从何而来'',但 v2 收敛于半蹲($\approx$1.27/1.55)}
 \end{figure}
 
-\subsection{设计原则总结(六条)}
+\subsection{站起 v3:半蹲局部最优的最终攻克(HoST 移植)}
+v2 的``稠密''只在骨盆一维上,半蹲($z{\approx}0.5$)与站立的奖励差不足以抵消最后伸膝的难度——四种加压尝试(压差 1.31$\to$2.11、从零重训、反向出生课程、walk 权重热启动)\textbf{全部失败},分别暴露了新问题(高位出生穿透弹飞、躺平白嫖 pose 奖励)。v3 移植 HoST 后一次通过:
+
+\begin{figure}[h]\centering
+\begin{tikzpicture}[font=\tiny]
+\begin{axis}[width=7.3cm, height=4.5cm, xlabel={迭代}, ylabel={高度奖励},
+  legend style={at={(0.98,0.02)}, anchor=south east, font=\tiny}]
+\addplot[black!55, dashed, thick] table[x index=0, y index=1] {getup_v2.dat};
+\addlegendentry{v2: 稠密高度(卡 1.27 半蹲)}
+\addplot[black, solid, thick] table[x index=0, y index=1] {getup_v3.dat};
+\addlegendentry{v3: HoST 辅助力+塑形 → 3.33}
+\end{axis}
+\end{tikzpicture}
+\hspace{0.15cm}
+\begin{tikzpicture}[font=\tiny]
+\begin{axis}[width=7.3cm, height=4.5cm, xlabel={迭代}, ylabel={躯干朝向奖励 torso\_upright},
+  legend style={at={(0.02,0.98)}, anchor=north west, font=\tiny}]
+\addplot[black, solid, thick] table[x index=0, y index=2] {getup_v3.dat};
+\addlegendentry{v3: 坐起相位 500 迭代即达 1.9/2.0}
+\end{axis}
+\end{tikzpicture}
+\caption{v3 关键过程:辅助力让策略先体验站立($\to$3.3),退火期(2000$\to$4200 迭代)全程保持;右图显示``坐起''由 torso\_upright 稠密核驱动}
+\end{figure}
+
+\noindent\textbf{三次迭代对照}:
+\begin{table}[h]\centering\footnotesize
+\caption{站起任务 v1$\to$v2$\to$v3}
+\begin{tabular}{@{}p{3.0cm}p{3.4cm}p{4.2cm}p{3.4cm}@{}}
+\toprule
+ & v1(稀疏) & v2(稠密单维) & \textbf{v3(HoST 移植)} \\
+\midrule
+核心机制 & 纯 exp 核 & 线性+exp 高度核 & 辅助力课程+6 项塑形 \\
+高度奖励终值 & 0.009 & 1.27$\sim$1.55(半蹲) & \textbf{3.33/3.5(95\%)} \\
+实际行为 & 原地扑腾 & 半蹲(z$\approx$0.5m) & \textbf{3s 完全直立,7.8s 稳定} \\
+失败/成功根因 & 大误差梯度为零 & 最后伸膝难度$>$奖励差 & 力辅助突破探索+相位塑形 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{设计原则总结(七条)}
 \begin{enumerate}[leftmargin=1.6em]
 \item \textbf{稠密优先}:奖励在任务\textbf{起点}必须有非零梯度;``过程''用线性/势能项引导,``理想形态''用小权重指数核精修(0.7 线性+0.3 指数是本次最佳实践)。
 \item \textbf{课程化解耦难点}:目标跨度大(站立$\to$2.5m/s)时分段指令带宽,先掌握可达子技能;阈值按``子技能收敛所需步数''设定。
 \item \textbf{观测完整性}:奖励依赖的状态(骨盆高度、舞蹈相位)必须可观测,否则 POMDP 使最优策略不可实现。
 \item \textbf{指标语义要看穿}:\dat{error\_vel\_xy} 是累计量($\approx2.5\times$平均误差);门禁阈值必须与已验证基线校准(走路 10200 迭代亦为 0.41)。
 \item \textbf{稳定 $\neq$ 会做任务}:回合满分只说明``没摔'';必须看任务专项指标(跟踪误差/编舞奖励/高度奖励)与视频。
-\item \textbf{共用已验证结构}:倒退/走路复用官方速度任务奖励并只改指令域,一次通过——自研奖励结构时优先``站在巨人肩上''。
+\item \textbf{共用已验证结构}:倒退/走路复用官方速度任务奖励并只改指令域,一次通过;站起 v3 直接移植 HoST(RSS 2025)设计一次通过——自研奖励结构时优先``站在巨人肩上''。
+\item \textbf{辅助力课程突破探索瓶颈}:当``最后一步''的难度远大于奖励差时(半蹲$\to$站立),与其继续加压,不如用\textbf{可退火的外力辅助}让策略先体验目标状态;门控条件必须覆盖所有``未达标''状态(躯干朝向\textbf{或}骨盆高度),否则力在中间姿态提前消失。
 \end{enumerate}
 
 %=========================================================
@@ -551,7 +614,7 @@ Collection/Learning time & 0.4/0.3s & 采样/更新耗时;调 \dat{num\_envs} �
 倒退 & 75.9 & 981 & 0.41 & $\approx$0.16 m/s & -- \\
 跳舞 & 154.9 & 1000 & 0.27 & (原地) & 编舞 3.79/4.0 \\
 跑步 v2 & 92.5 & 1000 & 0.58 & $\approx$0.23 m/s & -- \\
-站起 v2 & 69.5 & 1000 & 0.28 & (原地) & 高度 1.55 \\
+站起 v3 & 314.6 & 1000 & 0.46 & (原地) & 高度 \textbf{3.33/3.5} \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -568,7 +631,7 @@ Collection/Learning time & 0.4/0.3s & 采样/更新耗时;调 \dat{num\_envs} �
 倒退 & 第 100/300 帧:直立倒退,躯干自然后仰,双腿向后交替迈步,沿反向箭头移动 \\
 跳舞 & 第 100 帧:原地站立,双臂抬起外展+肘弯(非自然下垂),躯干侧倾扭转——典型舞蹈姿态 \\
 跑步 & 第 100/390 帧:躯干明显前倾,大步幅,高抬膝+后腿完全伸展蹬地,8s 末仍腾空跨步 \\
-站起 & 第 30 帧:躺地;第 390 帧:完全直立——8 秒内完成起身 \\
+站起 v3 & 第 30 帧:躺地;第 150 帧(3s):\textbf{完全直立}(骨盆 0.72$\sim$0.78m、膝伸直、脚掌贴地);第 390 帧:稳定站立无摇晃 \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -707,7 +770,8 @@ cfg.events.pop("push_robot")
 \end{lstlisting}
 
 %=========================================================
-\section{附录 B:复现清单}
+\section{附录 B:复现清单与致谢}
+\textbf{致谢}:任务配置派生自 mjlab(Apache-2.0)速度任务;机器人 MJCF 来自 mjlab 资产库;训练栈为 rsl-rl + MuJoCo/mujoco-warp;站起 v3 的奖励与辅助力设计移植自 \textbf{HoST}(Sage-PhysicalAI/HoST,``Learning Humanoid Standing-up Control across Diverse Postures'', RSS 2025 Best Systems Paper Finalist),并参考了 HumanUP(RSS 2025)与 HiFAR 的分阶段思路。
 %=========================================================
 \begin{enumerate}[leftmargin=1.6em]
 \item 环境:\dat{uv sync}(Python 3.13 + torch CUDA + mujoco-warp 4.0.1 + warp-lang)

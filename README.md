@@ -26,7 +26,7 @@ All five policies passed **both** an automatic metric gate **and** frame-by-fram
 | Backward | `Custom-Backward-Flat-Unitree-G1` | 3,000 | ≈0.3B | 75.9 | 981 | vel err ≈0.16 m/s | upright backward gait, natural torso lean |
 | Dance | `Custom-Dance-Flat-Unitree-G1` | 3,000 | ≈0.3B | 154.9 | 1000 | choreography tracking **95%** | in-place arm sway + waist twist on beat |
 | Run | `Custom-Run-Flat-Unitree-G1` | 4,500 | ≈0.4B | 92.5 | 1000 | vel err ≈0.23 m/s @ 1.5–2.5 m/s | leaning sprint, flight phase |
-| Get-Up | `Custom-Getup-Flat-Unitree-G1` | 3,000 | ≈0.3B | 69.5 | 1000 | height reward 1.55 | spawns lying → stands up within 8 s |
+| Get-Up | `Custom-Getup-Flat-Unitree-G1` | 4,500 | ≈0.4B | 314.6 | 1000 | height reward **3.33/3.5 (95%)** | spawns lying → **fully upright in 3 s**, stable at 7.8 s |
 
 Rollout videos: [`videos/walk_final.mp4`](videos/walk_final.mp4) · [`backward_final.mp4`](videos/backward_final.mp4) · [`dance_final.mp4`](videos/dance_final.mp4) · [`run_final.mp4`](videos/run_final.mp4) · [`getup_final.mp4`](videos/getup_final.mp4)
 
@@ -151,5 +151,6 @@ Dance choreography: `q_ref_j = q_def_j + A_j·sin(2πt/1.6s + φ_j)` with left/r
 ## Credits & license
 
 - Task configurations derive from [mjlab](https://github.com/mujocolab/mjlab) (Apache-2.0) velocity environments; robot MJCF from the mjlab asset zoo.
+- Get-Up v3 reward/force design is a port of [HoST](https://github.com/Sage-PhysicalAI/HoST) ("Learning Humanoid Standing-up Control across Diverse Postures", RSS 2025 Best Systems Paper Finalist); see also [HumanUP](https://github.com/RunpeiDong/HumanUP) and HiFAR for staged get-up curricula.
 - Training stack: [rsl-rl](https://github.com/leggedrobotics/rsl_rl), MuJoCo & mujoco-warp by Google DeepMind.
 - Custom tasks, scripts, report and figures produced in this project; checkpoints/videos are reproducible via the recorded configs in `logs/params/`.
