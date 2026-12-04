@@ -1,0 +1,25 @@
+{
+  "pass": false,
+  "reviewed_at": "2026-12-05T07:07:52.012613+08:00",
+  "finding": "The robot lowers itself to the floor and continues leg gestures instead of upright stepping.",
+  "evaluation": {
+    "task": "Custom-DanceStepV3-Flat-Unitree-G1",
+    "algorithm": "td3",
+    "seed": 2026,
+    "episodes": 64,
+    "action_limit": 5.0,
+    "action_gain": 1.0,
+    "mean_return": 50.75105285644531,
+    "return_std": 89.06852722167969,
+    "mean_episode_s": 5.204999923706055,
+    "mean_lifts_per_foot": [
+      1.140625,
+      0.46875
+    ],
+    "contact_phase_agreement": 0.531096339225769,
+    "raw_contact_phase_agreement": 0.8460084795951843,
+    "upright_fraction": 0.5826439261436462,
+    "success_rate": 0.0,
+    "first_passing_env": null
+  }
+}

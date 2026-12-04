@@ -1,0 +1,9 @@
+{
+  "algo": "sac",
+  "task": "Custom-Backward-Flat-Unitree-G1",
+  "teacher_initialized": true,
+  "total_steps": 10027008,
+  "final_eval_return": 99.92,
+  "eval_episodes": 4101,
+  "elapsed_s": 162.4
+}

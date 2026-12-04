@@ -15,12 +15,12 @@ Each GIF shows a 10-second excerpt. The MP4 links open the full recordings.
 
 ### MuJoCo simulation
 
-Each GIF shows the full 8-second rollout.
+The walking previews show their original 8-second rollouts. The stepping dance preview shows 10 seconds from the matched-budget PPO run.
 
 | Walking | Backward walking | Dancing |
 | :--: | :--: | :--: |
-| <img src="videos/walk_final.gif" width="352" alt="Walking preview"> | <img src="videos/backward_final.gif" width="352" alt="Backward walking preview"> | <img src="videos/dance_final.gif" width="352" alt="Dancing preview"> |
-| [Full MP4](videos/walk_final.mp4) | [Full MP4](videos/backward_final.mp4) | [Full MP4](videos/dance_final.mp4) |
+| <img src="videos/walk_final.gif" width="352" alt="Walking preview"> | <img src="videos/backward_final.gif" width="352" alt="Backward walking preview"> | <img src="videos/algorithm_comparison/stepping_dance.gif" width="352" alt="Stepping dance preview"> |
+| [Full MP4](videos/walk_final.mp4) | [Full MP4](videos/backward_final.mp4) | [Full MP4](videos/algorithm_comparison/ppo_dance.mp4) |
 
 <p>
 <img src="docs/figures/training_curves.png" width="100%" alt="training curves"/>
@@ -50,26 +50,30 @@ All five policies passed **both** an automatic metric gate **and** frame-by-fram
 
 Rollout videos: [`videos/walk_final.mp4`](videos/walk_final.mp4) · [`backward_final.mp4`](videos/backward_final.mp4) · [`dance_final.mp4`](videos/dance_final.mp4) · [`run_final.mp4`](videos/run_final.mp4) · [`getup_final.mp4`](videos/getup_final.mp4)
 
-Full experiment report (12-page, vector diagrams, B&W-print friendly): **[`docs/experiment_report.pdf`](docs/experiment_report.pdf)** — reward-design iterations, hyperparameters, log-field semantics, joint amplitude/phase charts.
+Full experiment report (vector diagrams, B&W-print friendly): **[`docs/experiment_report.pdf`](docs/experiment_report.pdf)** — reward-design iterations, hyperparameters, log-field semantics, joint amplitude/phase charts.
 
 ## PPO, TD3 and SAC benchmark
 
 The benchmark covers forward walking, backward walking, stepping dance, and
 ground-supported get-up. Each algorithm trains from scratch for 60,063,744
-environment steps per task with the same action bounds and episode rules.
+environment steps per task with matching episode rules and action bounds across
+algorithms. Locomotion and dance use action bounds of ±5. The revised get-up
+uses ±3.25 to limit the impulse during ascent.
 Checkpoints are scored on 64 deterministic, held-out episodes using a fixed seed.
 
 | Task | Setup | Evaluation |
 |---|---|---|
 | Walk | Forward velocity commands from 0.4 to 1.2 m/s | Forward-axis velocity MAE and full-episode rate |
 | Backward | Reverse velocity commands from -1.0 to -0.4 m/s | Forward-axis velocity MAE against the signed command and full-episode rate |
-| Stepping dance | Alternate foot lifts to a 1.6 s beat with an 8 cm target clearance and opposite-foot support | Lifts on both feet, contact timing, and completion without falling |
+| Stepping dance | Alternate foot lifts to a 1.6 s beat with an 8 cm target clearance and opposite-foot support | Lifts on both feet, contact timing while upright, and upright posture for at least 90% of each episode |
 | Ground-supported get-up | Recover from a floor-aligned fallen pose with no assist force and penalties on fast upward motion and unsupported rise | Stable standing, time to stand, peak upward speed, and longest unsupported interval |
 
 The revised dance and get-up each undergo a PPO refinement run with the old
 checkpoint. The same task setup enters the benchmark after the refined policy
 passes its task-specific acceptance test. Refinement and benchmark scores are
-reported separately. See the [experiment report](docs/experiment_report.pdf) for
+reported separately. The stepping dance refinement passed 64/64 episodes. The
+selected get-up checkpoint passed 53/64 on the recorded replay evaluation.
+See the [experiment report](docs/experiment_report.pdf) for
 reward design, evaluation thresholds, and algorithm settings.
 
 Before refinement, the dance checkpoint recorded zero valid lifts on either
@@ -78,32 +82,76 @@ grounded recovery requirements in 1 of 64 episodes. These checkpoints serve
 as the before-refinement baselines.
 
 The training and evaluation entry points are in [scripts/comparison](scripts/comparison).
-Copy the custom task package into the same mjlab revision used by the benchmark
-(`a982b210`) before running the scripts. Use `uv run python <script> --help` from
-the mjlab environment to inspect each entry point.
+Copy `custom_tasks/` into `mjlab/src/mjlab/tasks/custom/` and the comparison scripts
+into `mjlab/scripts/` at mjlab revision `a982b210`. Run the commands from `mjlab/`.
+
+```bash
+uv run python scripts/g1_offpolicy_experiment.py \
+  --task Custom-GetupGroundedV7-Flat-Unitree-G1 --algo sac \
+  --num-envs 4096 --total-steps 60063744 --seed 42
+```
+
+The four task IDs are `Custom-Walk-Flat-Unitree-G1`,
+`Custom-Backward-Flat-Unitree-G1`, `Custom-DanceStepV3-Flat-Unitree-G1`,
+and `Custom-GetupGroundedV7-Flat-Unitree-G1`. The PPO entry point is
+`g1_ppo_experiment.py` with `--iterations 611`. Evaluate a saved checkpoint
+with `g1_evaluate.py` using seed 2026 and 64 episodes.
 
 <!-- benchmark-results -->
 
 | Task | Algorithm | Mean return | Primary metric | Secondary metric |
 |---|---|---:|---:|---|
 | Walk | PPO | 89.98 | 0.161 m/s | 100.0% full-length |
-| Walk | TD3 | - | - | - |
-| Walk | SAC | - | - | - |
+| Walk | TD3 | -2.47 | 0.540 m/s | 0.0% full-length |
+| Walk | SAC | -0.82 | 0.582 m/s | 0.0% full-length |
 | Backward | PPO | 99.35 | 0.079 m/s | 100.0% full-length |
 | Backward | TD3 | -0.05 | 1.103 m/s | 0.0% full-length |
-| Backward | SAC | - | - | - |
-| Stepping dance | PPO | - | - | - |
-| Stepping dance | TD3 | - | - | - |
-| Stepping dance | SAC | - | - | - |
-| Ground-supported get-up | PPO | - | - | - |
-| Ground-supported get-up | TD3 | - | - | - |
-| Ground-supported get-up | SAC | - | - | - |
-
-A dash marks a final evaluation that is pending.
+| Backward | SAC | -0.63 | 0.839 m/s | 0.0% full-length |
+| Stepping dance | PPO | 336.21 | 100.0% | 97.3% phase match |
+| Stepping dance | TD3 | 50.75 | 0.0% | 53.1% phase match |
+| Stepping dance | SAC | 217.80 | 0.0% | 0.4% phase match |
+| Ground-supported get-up | PPO | 72.73 | 0.0% | 100.0% grounded |
+| Ground-supported get-up | TD3 | 51.19 | 0.0% | 100.0% grounded |
+| Ground-supported get-up | SAC | 23.98 | 0.0% | 100.0% grounded |
 
 ![Held-out performance by environment steps](docs/figures/algo_benchmark.png)
 
+### Corrective training and accepted rollouts
+
+These are separate PPO-initialized corrective runs with roughly 10 million additional environment steps.
+
+| Task | Algorithm | Attempt | Success rate | Primary metric |
+|---|---|---:|---:|---:|
+| Walk | TD3 | 1 | 100.0% | 0.049 m/s |
+| Walk | SAC | 2 | 100.0% | 0.050 m/s |
+| Backward | TD3 | 1 | 100.0% | 0.055 m/s |
+| Backward | SAC | 1 | 100.0% | 0.104 m/s |
+| Stepping dance | TD3 | 1 | 100.0% | 100.0% |
+| Stepping dance | SAC | 1 | 100.0% | 100.0% |
+| Ground-supported get-up | PPO | 2 | 84.4% | 84.4% |
+| Ground-supported get-up | TD3 | 1 | 82.8% | 82.8% |
+| Ground-supported get-up | SAC | 1 | 84.4% | 84.4% |
+
 <!-- /benchmark-results -->
+
+At the fixed budget, PPO passed walking, backward walking, and stepping dance.
+The nine runs that missed their acceptance gates preserved their original
+scores and failure clips. The corrective runs above used verified PPO
+checkpoints to initialize training. For the contact-rich tasks, TD3 and SAC
+learned bounded residuals around the reference policy.
+
+| Task | PPO rollout | TD3 rollout | SAC rollout |
+|---|---|---|---|
+| Walk | [MP4](videos/algorithm_comparison/ppo_walk.mp4) | [MP4](videos/algorithm_comparison/td3_walk.mp4) | [MP4](videos/algorithm_comparison/sac_walk.mp4) |
+| Backward | [MP4](videos/algorithm_comparison/ppo_backward.mp4) | [MP4](videos/algorithm_comparison/td3_backward.mp4) | [MP4](videos/algorithm_comparison/sac_backward.mp4) |
+| Stepping dance | [MP4](videos/algorithm_comparison/ppo_dance.mp4) | [MP4](videos/algorithm_comparison/td3_dance.mp4) | [MP4](videos/algorithm_comparison/sac_dance.mp4) |
+| Ground-supported get-up | [MP4](videos/algorithm_comparison/ppo_getup.mp4) | [MP4](videos/algorithm_comparison/td3_getup.mp4) | [MP4](videos/algorithm_comparison/sac_getup.mp4) |
+
+[Training and evaluation logs](logs/algorithm_comparison) ·
+[Policy checkpoints and checksums](checkpoints/algorithm_comparison) ·
+[Run and hardware manifest](logs/algorithm_comparison/experiment_manifest.json) ·
+[Experiment report](docs/experiment_report.pdf)
+
 
 ## The two failures that taught the most
 
@@ -158,25 +206,20 @@ flowchart TD
   F --> G
 ```
 
-## Algorithm comparison: PPO vs SAC vs TD3
+## Earlier locomotion tuning runs
 
-Same tasks, same reward functions, same GPU-parallel mjlab envs. Off-policy trainer: custom single-file implementation (twin Q + target nets + GPU replay, obs normalization, SB3-style timeout handling) in `mjlab/scripts/offpolicy_train.py` (workspace).
+The earlier tuning sweep recorded the selected SAC and TD3 runs alongside the
+long PPO reference runs. The sweep used time-limit bootstrapping, slow target
+updates, reward scaling, and gradient clipping. The four-task benchmark above
+uses a fixed training budget and evaluates all checkpoints with one protocol.
 
-![Walk](docs/figures/algo_compare_walk.png)
-![Backward](docs/figures/algo_compare_backward.png)
+| Task | PPO reference return | SAC selected training return | TD3 selected training return |
+|---|---:|---:|---:|
+| Walk | 79.6 at 1.0B steps | 66.9 at 10M steps | 67.3 at 10M steps |
+| Backward | 75.9 at 0.3B steps | 74.8 at 10M steps | 66.5 at 10M steps |
 
-| Task | PPO (final return) | SAC (best attempt) | TD3 (best attempt) | Off-policy sample efficiency |
-|---|---|---|---|---|
-| Walk | 79.6 @ ~1.0B steps | 66.9 @ **10M steps** | 67.3 @ **10M steps** | ~6-10× fewer env steps than PPO for similar return |
-| Backward | 75.9 @ ~0.3B steps | 74.8 @ **10M steps** | 66.5 @ **10M steps** | same pattern |
-| Get-Up (PPO only so far) | height 3.33/3.5 @ ~0.44B steps | (queued) | (queued) | — |
-
-**Findings**
-- **SAC/TD3 learn these tasks ~6-10× more sample-efficiently than PPO** (good behavior at ~10M env steps vs ~60-100M for PPO), thanks to replaying past transitions.
-- Getting off-policy right took iterations: early runs (raw obs, timeout-as-terminal, high on-policy fraction at 4096 envs) diverged into Q overestimation. The working recipe: running observation normalization, bootstrapping on time-limit truncations, twin-Q min, slow target updates (τ=0.001), reward scaling, and gradient clipping. Failed attempts are kept in the logs as evidence.
-- On Get-Up (contact-rich recovery) the off-policy comparison runs are queued on the remote workers; the table will be extended when they land.
-
-**Execution note:** the off-policy comparison runs were executed by a parallel agent sharing this workspace (same task/reward definitions); all curves above are generated from the real `metrics.jsonl` logs by `doc/make_algo_figures.py`.
+The historical training series and plotting script are in
+[logs/metrics](logs/metrics) and [docs/make_algo_figures.py](docs/make_algo_figures.py).
 
 ## Repository layout
 
@@ -193,7 +236,7 @@ aitachi-ebody-ppo/
 │   ├── metrics/*.dat           # pgfplots-ready series (also drives docs figures)
 │   └── params/*_env|agent.yaml # exact env/agent config snapshots per task
 ├── docs/
-│   ├── experiment_report.pdf   # 12-page full report (CN, vector, B&W-print)
+│   ├── experiment_report.pdf   # Full report (CN, vector, B&W-print)
 │   ├── main.tex                # report source (xelatex + TikZ/pgfplots)
 │   └── figures/*.png           # training curves / fix comparisons
 └── videos/                  # real-robot recordings, simulation rollouts, and GIF previews

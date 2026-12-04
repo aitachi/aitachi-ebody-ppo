@@ -5,11 +5,11 @@
 \setCJKmainfont{Noto Sans CJK SC}[BoldFont={Noto Sans CJK SC Bold}]
 \setCJKsansfont{Noto Sans CJK SC}[BoldFont={Noto Sans CJK SC Bold}]
 \setCJKmonofont{Noto Sans CJK SC}[BoldFont={Noto Sans CJK SC Bold}]
-\usepackage{amsmath,amssymb}
+\usepackage{amsmath,amssymb,graphicx}
 \usepackage{tikz}
 \usetikzlibrary{arrows.meta,positioning,shapes.geometric,calc}
 \usepackage{pgfplots}
-\pgfplotsset{compat=1.18}
+\pgfplotsset{compat=1.18,table/search path={../logs/metrics}}
 \usepackage{booktabs,longtable,tabularx,array,multirow}
 \usepackage{xcolor}
 \usepackage{listings}
@@ -195,12 +195,12 @@ r_t=\frac{\pi_\theta(\mathbf{a}_t|\mathbf{o}_t)}{\pi_{\theta_{\text{old}}}(\math
   upd/.style={draw=black!80, fill=black!10, rounded corners=3pt, minimum width=3.3cm, minimum height=1.3cm, align=center},
   side/.style={draw=black!60, fill=black!4, rounded corners=3pt, minimum width=3.3cm, minimum height=0.58cm, align=center},
   arr/.style={-{Stealth[length=2.2mm]}, very thick, black!70}]
-\node[stage] (roll) {\textbf{① 并行采样}\\4096 envs $\times$ 24 步\\= 98,304 转移/迭代};
-\node[stage, right=0.6cm of roll] (buf) {\textbf{② 轨迹缓冲}\\$(\mathbf{o},\mathbf{a},r,\mathbf{o}')$\\obs 运行归一化};
-\node[upd, right=0.6cm of buf] (gae) {\textbf{③ GAE($\lambda$) 回溯}\\$\delta_t,\hat A_t$ 截断回报\\$\gamma$=0.99, $\lambda$=0.95};
-\node[upd, below=0.55cm of gae] (mini) {\textbf{④ 小批量更新}\\4 minibatch $\times$ 5 epochs\\梯度裁剪 $\le 1.0$};
-\node[act, below=0.55cm of buf] (loss) {\textbf{⑤ 三重损失}\\CLIP(0.2)$+$价值(1.0)$+$熵(0.01)\\KL$\to$自适应学习率};
-\node[act, below=0.55cm of roll] (sync) {\textbf{⑥ 策略同步}\\新权重$\to$全部 env\\$\sigma$ 持续收缩};
+\node[stage] (roll) {\textbf{(1) 并行采样}\\4096 envs $\times$ 24 步\\= 98,304 转移/迭代};
+\node[stage, right=0.6cm of roll] (buf) {\textbf{(2) 轨迹缓冲}\\$(\mathbf{o},\mathbf{a},r,\mathbf{o}')$\\obs 运行归一化};
+\node[upd, right=0.6cm of buf] (gae) {\textbf{(3) GAE($\lambda$) 回溯}\\$\delta_t,\hat A_t$ 截断回报\\$\gamma$=0.99, $\lambda$=0.95};
+\node[upd, below=0.55cm of gae] (mini) {\textbf{(4) 小批量更新}\\4 minibatch $\times$ 5 epochs\\梯度裁剪 $\le 1.0$};
+\node[act, below=0.55cm of buf] (loss) {\textbf{(5) 三重损失}\\CLIP(0.2)$+$价值(1.0)$+$熵(0.01)\\KL$\to$自适应学习率};
+\node[act, below=0.55cm of roll] (sync) {\textbf{(6) 策略同步}\\新权重$\to$全部 env\\$\sigma$ 持续收缩};
 \node[side, below=0.4cm of sync] (ckp) {每 50 迭代存 \dat{model\_X.pt} + ONNX};
 \node[side, right=0.6cm of mini, minimum width=2.7cm] (rwdm) {奖励=$\sum w_i r_i\Delta t$\\18 项(速度任务)};
 \draw[arr] (roll) -- (buf); \draw[arr] (buf) -- (gae);
@@ -208,7 +208,7 @@ r_t=\frac{\pi_\theta(\mathbf{a}_t|\mathbf{o}_t)}{\pi_{\theta_{\text{old}}}(\math
 \draw[arr] (sync.west) -- ++(-0.4,0) |- ([yshift=0.5cm]roll.west);
 \draw[arr, dashed] (rwdm.west) -- (gae.east);
 \end{tikzpicture}
-\caption{PPO 训练循环知识图谱:①--⑥ 闭环每迭代约 0.7s(采样 0.4s + 学习 0.3s),即 14 万环境步/秒。虚线表示奖励汇入优势估计。}
+\caption{PPO 训练循环知识图谱:(1)--(6) 闭环每迭代约 0.7s(采样 0.4s + 学习 0.3s),即 14 万环境步/秒。虚线表示奖励汇入优势估计。}
 \end{figure}
 
 \subsection{完整超参数表}
@@ -267,7 +267,7 @@ r_t=\frac{\pi_\theta(\mathbf{a}_t|\mathbf{o}_t)}{\pi_{\theta_{\text{old}}}(\math
 \bottomrule
 \end{tabular}
 \end{table}
-\noindent\textbf{观测设计的两个要点}:① 噪声水平刻意与真实 IMU/编码器同量级,使策略天然具备传感器噪声鲁棒性;② 跳舞的相位时钟与站起的高度观测是\textbf{任务成败的关键增补}——没有它们,策略无法区分``该摆臂了''与``该收臂了'',也感知不到自己离地面多高(详见 \S5)。
+\noindent\textbf{观测设计的两个要点}:(1) 噪声水平刻意与真实 IMU/编码器同量级,使策略天然具备传感器噪声鲁棒性;(2) 跳舞的相位时钟与站起的高度观测是\textbf{任务成败的关键增补}——没有它们,策略无法区分``该摆臂了''与``该收臂了'',也感知不到自己离地面多高(详见 \S5)。
 
 %=========================================================
 \section{任务与奖励函数设计}
@@ -308,7 +308,7 @@ q^{\text{ref}}_j(t)=q^{\text{def}}_j+A_j\sin\!\Big(\frac{2\pi t}{T}+\varphi_j\Bi
 \begin{equation}
 r_{\text{dance}}=\exp\!\Big(-\frac{1}{n}\sum_j\Big(\frac{q_j-q^{\text{ref}}_j}{0.35}\Big)^2\Big),\qquad \mathbf{o}_{\text{phase}}=(\sin\tfrac{2\pi t}{T},\ \cos\tfrac{2\pi t}{T})
 \end{equation}
-\textbf{设计依据}(四点):① \textbf{相位观测必不可少}——没有它,同一观测对应``下一刻该抬臂还是该收臂''两种正确动作(部分可观测),策略只能学到幅度衰减的``伪跳舞'';$(\sin,\cos)$ 双通道编码避免 $t/T$ 单调跳变。② \textbf{左右相位差 $\pi$}产生交替摆动的自然舞感,腰 yaw 取 $90^\circ$ 相位使扭腰与摆臂错拍。③ \textbf{幅度分层}:肩 0.6 $>$ 肘 0.35 $>$ 腕 0.2 $\sim$ 0.25 $>$ 髋 0.05$\sim$0.1 $>$ 踝 0——手臂负责表现力,踝置零守住平衡。④ \textbf{匹配容差 $\sigma{=}0.35$}刻意宽松:要求``节奏与轮廓''而非逐弧度复现,给策略留出风格自由度。速度指令置零保持原地。
+\textbf{设计依据}(四点):(1) \textbf{相位观测必不可少}——没有它,同一观测对应``下一刻该抬臂还是该收臂''两种正确动作(部分可观测),策略只能学到幅度衰减的``伪跳舞'';$(\sin,\cos)$ 双通道编码避免 $t/T$ 单调跳变。(2) \textbf{左右相位差 $\pi$}产生交替摆动的自然舞感,腰 yaw 取 $90^\circ$ 相位使扭腰与摆臂错拍。(3) \textbf{幅度分层}:肩 0.6 $>$ 肘 0.35 $>$ 腕 0.2 $\sim$ 0.25 $>$ 髋 0.05$\sim$0.1 $>$ 踝 0——手臂负责表现力,踝置零守住平衡。(4) \textbf{匹配容差 $\sigma{=}0.35$}刻意宽松:要求``节奏与轮廓''而非逐弧度复现,给策略留出风格自由度。速度指令置零保持原地。
 
 \begin{figure}[h]\centering
 \begin{tikzpicture}[font=\tiny, scale=0.95]
@@ -619,7 +619,7 @@ Collection/Learning time & 0.4/0.3s & 采样/更新耗时;调 \dat{num\_envs} �
 \end{tabular}
 \end{table}
 
-\noindent\textbf{结果解读}:① 走路与倒退指标几乎相同——两者是同一技能的镜像实例,学习难度对称;倒退仅用走路 1/3 的迭代达标,得益于共享奖励结构与高摩擦下更易稳定的后仰姿态。② 跳舞回报绝对值最高(154.9)是分项权重所致(编舞 $w{=}4$),不代表``比走路更难/更易'',跨任务比较必须看归一化专项指标。③ 站起回合恒为 1000 是设计使然(无摔倒终止),其质量完全由高度奖励(1.55,躺地$\approx$0.19、站立$\approx$0.95)与视频判读承载。④ 跑步误差 0.23m/s 略高于走路 0.16m/s,符合``速度越快跟踪越难''的物理直觉。
+\noindent\textbf{结果解读}:(1) 走路与倒退指标几乎相同——两者是同一技能的镜像实例,学习难度对称;倒退仅用走路 1/3 的迭代达标,得益于共享奖励结构与高摩擦下更易稳定的后仰姿态。(2) 跳舞回报绝对值最高(154.9)是分项权重所致(编舞 $w{=}4$),不代表``比走路更难/更易'',跨任务比较必须看归一化专项指标。(3) 站起回合恒为 1000 是设计使然(无摔倒终止),其质量完全由高度奖励(1.55,躺地$\approx$0.19、站立$\approx$0.95)与视频判读承载。(4) 跑步误差 0.23m/s 略高于走路 0.16m/s,符合``速度越快跟踪越难''的物理直觉。
 
 \begin{table}[h]\centering\footnotesize
 \caption{视频逐帧视觉验证结论(400 帧 = 8s 回放,每任务抽帧送视觉模型判读)}
@@ -653,7 +653,7 @@ Collection/Learning time & 0.4/0.3s & 采样/更新耗时;调 \dat{num\_envs} �
 \end{table}
 
 %=========================================================
-\section{算法对比:PPO vs SAC vs TD3}
+\section{早期走路与倒退调参实验}
 %=========================================================
 
 \subsection{对比设置}
@@ -684,33 +684,32 @@ Collection/Learning time & 0.4/0.3s & 采样/更新耗时;调 \dat{num\_envs} �
 \addlegendentry{TD3(最佳)}
 \end{axis}
 \end{tikzpicture}
-\caption{PPO vs SAC vs TD3:off-policy 在 $\sim$1000 万步即达良好行为,PPO 需 $\sim$6000 万$\sim$1 亿步}
+\caption{早期调参中选定的 SAC、TD3 训练曲线和 PPO 长训练参考曲线}
 \end{figure}
 
 \subsection{对比表格与结论}
 \begin{table}[h]\centering\footnotesize
-\caption{三算法同任务对比(最佳 run;回报为同奖励口径的回合均值)}
+\caption{早期训练试验的选定回报与采样步数}
 \begin{tabular}{@{}lrrrl@{}}
 \toprule
-任务 & PPO & SAC & TD3 & 结论 \\
+任务 & PPO & SAC & TD3 & 说明 \\
 \midrule
-走路 & 79.6 @ 10亿步 & 66.9 @ \textbf{1000万步} & 67.3 @ \textbf{1000万步} & off-policy 样本效率 6$\sim$10 倍 \\
-倒退 & 75.9 @ 3亿步 & 74.8 @ \textbf{1000万步} & 66.5 @ \textbf{1000万步} & 同上 \\
-摔倒站起 & 高度 3.33/3.5 @ 4.4亿步 & 远程队列中 & 远程队列中 & off-policy 联系丰富的起身任务待补 \\
+走路 & 79.6 @ 10亿步 & 66.9 @ \textbf{1000万步} & 67.3 @ \textbf{1000万步} & 早期选定试验 \\
+倒退 & 75.9 @ 3亿步 & 74.8 @ \textbf{1000万步} & 66.5 @ \textbf{1000万步} & 早期选定试验 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\noindent\textbf{结论}:① \textbf{SAC/TD3 样本效率显著优于 PPO}(约 6$\sim$10 倍环境步),得益于回放缓冲对历史转移的复用;② off-policy 调参更敏感:早期 run 因原始观测未归一化、超时当终止、4096 envs 高新数据比例导致 Q 过估计发散,修正后(归一化+超时自举+慢目标+奖励缩放+梯度裁剪)稳定收敛;③ PPO 在大批量并行仿真下\textbf{最稳健易调},是默认推荐;若追求样本效率且愿意调参,SAC/TD3 更优。④ 本节 off-policy 训练由共享工作区的并行 agent 执行,曲线由 \dat{doc/make\_algo\_figures.py} 从真实 \dat{metrics.jsonl} 生成。
+这些数值来自长训练参考与调参选择的试验，分别保留各自的训练配置和曲线。附录~\ref{sec:algo-comparison} 以统一采样预算和独立评估比较四项任务。
 
 %=========================================================
 \section{工程实践与 Sim2Real 要点}
 %=========================================================
 
 \subsection{目录结构与脚本}
-\begin{table}[h]\centering\footnotesize
+\begin{table}[!htbp]\centering\footnotesize
 \caption{\dat{\$\{HOME\}/桌面/ppo/} 交付物清单}
-\begin{tabular}{@{}lp{11.2cm}@{}}
+\begin{tabular}{@{}lp{10.3cm}@{}}
 \toprule
 路径 & 内容 \\
 \midrule
@@ -751,6 +750,8 @@ tensorboard --logdir ~/Desktop/ppo/logs
 \item \textbf{非对称 actor--critic}:critic 使用特权信息(真实关节角、足底力),actor 仅用可部署观测——真机部署时只导出 actor(\dat{.onnx}),不损失性能。
 \item \textbf{确定性评估}:\dat{play} 模式关闭噪声/推扰/课程并延长回合,给出的是``部署形态''性能而非训练扰动的下界。
 \end{itemize}
+
+\input{algorithm_comparison.tex}
 
 \appendix
 %=========================================================
@@ -822,7 +823,9 @@ cfg.events.pop("push_robot")
 
 %=========================================================
 \section{附录 B:复现清单与致谢}
-\textbf{致谢}:任务配置派生自 mjlab(Apache-2.0)速度任务;机器人 MJCF 来自 mjlab 资产库;训练栈为 rsl-rl + MuJoCo/mujoco-warp;站起 v3 的奖励与辅助力设计移植自 \textbf{HoST}(Sage-PhysicalAI/HoST,``Learning Humanoid Standing-up Control across Diverse Postures'', RSS 2025 Best Systems Paper Finalist),并参考了 HumanUP(RSS 2025)与 HiFAR 的分阶段思路。
+\begin{sloppypar}
+\textbf{致谢}。任务配置派生自 mjlab (Apache-2.0) 速度任务，机器人 MJCF 来自 mjlab 资产库，训练栈使用 rsl-rl、MuJoCo 和 mujoco-warp。起身 v3 的奖励与辅助力设计参考了 HoST 的 \textit{Learning Humanoid Standing-up Control across Diverse Postures}（RSS 2025），并吸收了 HumanUP 和 HiFAR 的分阶段思路。
+\end{sloppypar}
 %=========================================================
 \begin{enumerate}[leftmargin=1.6em]
 \item 环境:\dat{uv sync}(Python 3.13 + torch CUDA + mujoco-warp 4.0.1 + warp-lang)
@@ -834,6 +837,6 @@ cfg.events.pop("push_robot")
 \end{enumerate}
 
 \vspace{0.2cm}
-\begin{center}\tiny 全部曲线与指标提取自真实训练日志 \dat{logs/train\_long.log}(77{,}000+ 迭代记录);流程图为 TikZ/pgfplots 矢量绘制,配色已适配黑白打印(线型+灰阶双通道编码)。\end{center}
+\begin{center}\tiny 历史 PPO 曲线提取自原始训练日志 \dat{logs/train\_long.log}(77{,}000+ 迭代记录);流程图为 TikZ/pgfplots 矢量绘制,配色已适配黑白打印(线型+灰阶双通道编码)。\end{center}
 
 \end{document}

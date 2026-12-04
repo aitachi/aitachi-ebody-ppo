@@ -1,0 +1,16 @@
+{
+  "task": "Custom-DanceStepV2-Flat-Unitree-G1",
+  "algorithm": "ppo",
+  "seed": 2026,
+  "episodes": 16,
+  "mean_return": 199.719970703125,
+  "return_std": 1.3730628490447998,
+  "mean_episode_s": 20.0,
+  "mean_lifts_per_foot": [
+    19.75,
+    24.25
+  ],
+  "contact_phase_agreement": 0.42125001549720764,
+  "success_rate": 0.0,
+  "first_passing_env": null
+}

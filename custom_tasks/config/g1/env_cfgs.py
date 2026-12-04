@@ -28,11 +28,18 @@ from mjlab.tasks.custom.mdp import (
   torso_height,
   torso_upright,
 )
+from mjlab.tasks.custom.mdp.actions import SlewLimitedJointPositionActionCfg
 from mjlab.tasks.custom.mdp.events import floor_clearance_reset
 from mjlab.tasks.custom.mdp.rewards import (
+  dance_beat_alignment,
   dance_contact_tracking,
   dance_steps,
+  dance_support_shift,
+  dance_swing_joint_tracking,
   getup_launch_cost,
+  getup_recovery_constraint,
+  getup_supported_progress,
+  supported_standing_bonus,
 )
 from mjlab.tasks.velocity import mdp
 from mjlab.tasks.velocity.config.g1.env_cfgs import unitree_g1_flat_env_cfg
@@ -464,4 +471,89 @@ def floor_grounded_getup_env_cfg(play: bool = False):
   )
   cfg.rewards["getup_launch"].params["max_rise_speed"] = 0.7
   cfg.rewards["getup_launch"].weight = -8.0
+  return cfg
+
+
+def constrained_getup_env_cfg(play: bool = False):
+  """Penalize unsupported recovery throughout the rollout after a violation."""
+  cfg = floor_grounded_getup_env_cfg(play=play)
+  cfg.rewards["getup_launch"].func = getup_recovery_constraint
+  return cfg
+
+
+def aligned_dance_env_cfg(play: bool = False):
+  """Strengthen the task-specific reward for synchronized foot contact."""
+  cfg = balanced_stepping_dance_env_cfg(play=play)
+  cfg.rewards["dance_steps"].func = dance_beat_alignment
+  cfg.rewards["dance_steps"].weight = 8.0
+  return cfg
+
+
+def supported_getup_env_cfg(play: bool = False):
+  """Balance the ascent constraint with dense reward for supported progress."""
+  cfg = floor_grounded_getup_env_cfg(play=play)
+  cfg.rewards["getup_launch"].weight = -16.0
+  cfg.rewards["getup_supported_progress"] = RewardTermCfg(
+    func=getup_supported_progress,
+    weight=4.0,
+  )
+  return cfg
+
+
+def reference_dance_env_cfg(play: bool = False):
+  """Use an alternating swing-leg reference to reinforce the foot choreography."""
+  cfg = aligned_dance_env_cfg(play=play)
+  cfg.rewards["swing_joint_reference"] = RewardTermCfg(
+    func=dance_swing_joint_tracking,
+    weight=4.0,
+    params={
+      "asset_cfg": SceneEntityCfg(
+        "robot",
+        joint_names=tuple(
+          f"{side}_{joint}_joint"
+          for side in ("left", "right")
+          for joint in ("hip_pitch", "knee", "ankle_pitch")
+        ),
+        preserve_order=True,
+      ),
+      "period": DANCE_PERIOD_S,
+    },
+  )
+  cfg.rewards["support_shift"] = RewardTermCfg(
+    func=dance_support_shift,
+    weight=1.0,
+    params={
+      "asset_cfg": SceneEntityCfg(
+        "robot", site_names=("left_foot", "right_foot"), preserve_order=True
+      ),
+      "period": DANCE_PERIOD_S,
+    },
+  )
+  return cfg
+
+
+def smooth_supported_getup_env_cfg(play: bool = False):
+  """Train the recovery with motor targets changing at a bounded rate."""
+  cfg = supported_getup_env_cfg(play=play)
+  old = cfg.actions["joint_pos"]
+  cfg.actions["joint_pos"] = SlewLimitedJointPositionActionCfg(
+    entity_name=old.entity_name,
+    actuator_names=old.actuator_names,
+    scale=old.scale,
+    offset=old.offset,
+    preserve_order=old.preserve_order,
+    use_default_offset=old.use_default_offset,
+    action_units_per_second=20.0,
+  )
+  cfg.rewards["getup_launch"].weight = -8.0
+  return cfg
+
+
+def rewarded_supported_getup_env_cfg(play: bool = False):
+  """Reward verified supported recovery without penalizing standing after misses."""
+  cfg = floor_grounded_getup_env_cfg(play=play)
+  cfg.rewards["supported_standing_bonus"] = RewardTermCfg(
+    func=supported_standing_bonus,
+    weight=6.0,
+  )
   return cfg

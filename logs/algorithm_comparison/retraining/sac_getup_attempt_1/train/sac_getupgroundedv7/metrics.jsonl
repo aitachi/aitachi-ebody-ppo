@@ -1,0 +1,11 @@
+{"steps": 1003520, "mean_episode_return": 0.0, "episodes_done": 0, "gradient_updates": 956, "elapsed_s": 6.5, "steps_per_s": 153548, "q_loss": 0.0062, "actor_loss": 2.8683, "alpha": 0.01}
+{"steps": 2002944, "mean_episode_return": 0.0, "episodes_done": 0, "gradient_updates": 1932, "elapsed_s": 16.0, "steps_per_s": 125396, "q_loss": 0.0042, "actor_loss": 7.4645, "alpha": 0.011}
+{"steps": 3002368, "mean_episode_return": 0.0, "episodes_done": 0, "gradient_updates": 2908, "elapsed_s": 25.4, "steps_per_s": 118098, "q_loss": 0.0066, "actor_loss": 13.0893, "alpha": 0.0122}
+{"steps": 4001792, "mean_episode_return": 0.0, "episodes_done": 0, "gradient_updates": 3884, "elapsed_s": 34.6, "steps_per_s": 115671, "q_loss": 0.0061, "actor_loss": 18.9276, "alpha": 0.0135}
+{"steps": 5001216, "mean_episode_return": 402.191, "episodes_done": 4096, "gradient_updates": 4860, "elapsed_s": 44.0, "steps_per_s": 113689, "q_loss": 3.0223, "actor_loss": 29.7751, "alpha": 0.0151}
+{"steps": 6000640, "mean_episode_return": 402.191, "episodes_done": 4096, "gradient_updates": 5836, "elapsed_s": 53.3, "steps_per_s": 112502, "q_loss": 0.0393, "actor_loss": 35.4305, "alpha": 0.0169}
+{"steps": 7000064, "mean_episode_return": 402.191, "episodes_done": 4096, "gradient_updates": 6812, "elapsed_s": 62.8, "steps_per_s": 111514, "q_loss": 0.0579, "actor_loss": 44.5632, "alpha": 0.0187}
+{"steps": 8003584, "mean_episode_return": 402.191, "episodes_done": 4096, "gradient_updates": 7792, "elapsed_s": 72.1, "steps_per_s": 110964, "q_loss": 0.0376, "actor_loss": 52.7963, "alpha": 0.0208}
+{"steps": 9003008, "mean_episode_return": 395.152, "episodes_done": 8192, "gradient_updates": 8768, "elapsed_s": 81.6, "steps_per_s": 110373, "q_loss": 10.0847, "actor_loss": 70.7688, "alpha": 0.0233}
+{"steps": 10002432, "mean_episode_return": 395.152, "episodes_done": 8192, "gradient_updates": 9744, "elapsed_s": 90.9, "steps_per_s": 110086, "q_loss": 0.165, "actor_loss": 79.7964, "alpha": 0.0259}
+{"steps": 10027008, "mean_episode_return": 395.152, "episodes_done": 8192, "gradient_updates": 9768, "elapsed_s": 91.1, "steps_per_s": 110080, "q_loss": 0.164, "actor_loss": 79.5062, "alpha": 0.026}

@@ -1,0 +1,19 @@
+{
+  "task": "Custom-GetupGroundedV5-Flat-Unitree-G1",
+  "algorithm": "ppo",
+  "seed": 2026,
+  "episodes": 64,
+  "mean_return": 32.694400787353516,
+  "return_std": 7.319430351257324,
+  "mean_episode_s": 20.0,
+  "success_rate": 0.0,
+  "first_passing_env": null,
+  "grounded_rate": 0.84375,
+  "stable_standing_rate": 0.0,
+  "stable_and_supported_rate": 0.0,
+  "mean_peak_unsupported_upward_speed_m_s": 0.1493580937385559,
+  "mean_peak_upward_speed_m_s": 0.9054872989654541,
+  "peak_upward_speed_within_first_200ms_rate": 0.0,
+  "mean_longest_airborne_s": 0.046562496572732925,
+  "mean_time_to_stand_s": null
+}

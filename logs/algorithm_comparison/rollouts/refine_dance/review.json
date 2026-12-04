@@ -1,0 +1,21 @@
+{
+  "pass": true,
+  "reviewed_at": "2026-12-05T06:24:00.710880+08:00",
+  "finding": "Both feet alternate distinct lifts with contralateral stance; arm choreography remains visible and the policy recovers double support on the beat.",
+  "evaluation": {
+    "task": "Custom-DanceStepV3-Flat-Unitree-G1",
+    "algorithm": "ppo",
+    "seed": 2026,
+    "episodes": 64,
+    "mean_return": 329.2345275878906,
+    "return_std": 2.5010507106781006,
+    "mean_episode_s": 20.0,
+    "mean_lifts_per_foot": [
+      13.609375,
+      12.609375
+    ],
+    "contact_phase_agreement": 0.9394375085830688,
+    "success_rate": 1.0,
+    "first_passing_env": 0
+  }
+}

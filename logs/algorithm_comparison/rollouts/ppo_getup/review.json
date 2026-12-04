@@ -1,0 +1,26 @@
+{
+  "pass": false,
+  "reviewed_at": "2026-12-05T07:02:56.793115+08:00",
+  "finding": "After a small roll and brief limb motions the robot remains on the floor; none of 64 episodes reaches stable standing.",
+  "evaluation": {
+    "task": "Custom-GetupGroundedV7-Flat-Unitree-G1",
+    "algorithm": "ppo",
+    "seed": 2026,
+    "episodes": 64,
+    "action_limit": 3.25,
+    "action_gain": 1.0,
+    "mean_return": 72.7314224243164,
+    "return_std": 13.070351600646973,
+    "mean_episode_s": 20.0,
+    "success_rate": 0.0,
+    "first_passing_env": null,
+    "grounded_rate": 1.0,
+    "stable_standing_rate": 0.0,
+    "stable_and_supported_rate": 0.0,
+    "mean_peak_unsupported_upward_speed_m_s": 0.004841632675379515,
+    "mean_peak_upward_speed_m_s": 0.13403555750846863,
+    "peak_upward_speed_within_first_200ms_rate": 0.4375,
+    "mean_longest_airborne_s": 0.006562499795109034,
+    "mean_time_to_stand_s": null
+  }
+}

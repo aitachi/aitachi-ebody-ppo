@@ -21,13 +21,18 @@ from collections import deque
 from pathlib import Path
 
 import torch
-import torch.nn as nn
 import torch.nn.functional as F
 from mjlab.envs import ManagerBasedRlEnv
 from mjlab.rl import RslRlVecEnvWrapper
 from mjlab.tasks.registry import load_env_cfg
+from torch import nn
 
 G1_ACTION_BOUND = 5.0
+
+
+def g1_action_bound(task):
+  """Use the same per-task actuator target range for every algorithm."""
+  return 3.25 if task == "Custom-GetupGroundedV7-Flat-Unitree-G1" else G1_ACTION_BOUND
 
 
 def mlp(sizes, act=nn.ELU, out_act=None):
@@ -41,7 +46,22 @@ def mlp(sizes, act=nn.ELU, out_act=None):
   return nn.Sequential(*layers)
 
 
-class ActorSAC(nn.Module):
+class ResidualActor(nn.Module):
+  """Optional bounded residual around a frozen policy for corrective runs."""
+
+  def __init__(self):
+    super().__init__()
+    self.reference = None
+    self.residual_scale = 0.0
+    self.action_bound = G1_ACTION_BOUND
+
+  def set_reference(self, reference, action_bound, residual_scale):
+    self.reference = reference
+    self.action_bound = action_bound
+    self.residual_scale = residual_scale
+
+
+class ActorSAC(ResidualActor):
   def __init__(self, obs_dim, act_dim, hidden=(512, 256, 128)):
     super().__init__()
     self.trunk = mlp([obs_dim, *hidden], out_act=nn.ELU)
@@ -51,8 +71,12 @@ class ActorSAC(nn.Module):
   def forward(self, obs):
     h = self.trunk(obs)
     mean = self.mean(h)
-    log_std = self.log_std(h).clamp(-5.0, 2.0)
-    return mean, log_std
+    log_std = self.log_std(h)
+    if self.reference is not None:
+      base_action = (self.reference(obs) / self.action_bound).clamp(-0.9999, 0.9999)
+      mean = base_action.atanh() + self.residual_scale * mean.tanh()
+      return mean, log_std.clamp(-7.0, -3.5)
+    return mean, log_std.clamp(-5.0, 2.0)
 
   def sample(self, obs, deterministic=False):
     mean, log_std = self(obs)
@@ -67,13 +91,17 @@ class ActorSAC(nn.Module):
     return action, log_prob
 
 
-class ActorTD3(nn.Module):
+class ActorTD3(ResidualActor):
   def __init__(self, obs_dim, act_dim, hidden=(512, 256, 128)):
     super().__init__()
     self.net = mlp([obs_dim, *hidden, act_dim], out_act=nn.Tanh)
 
   def forward(self, obs):
-    return self.net(obs)
+    action = self.net(obs)
+    if self.reference is not None:
+      reference = (self.reference(obs) / self.action_bound).clamp(-1.0, 1.0)
+      action = (reference + self.residual_scale * action).clamp(-1.0, 1.0)
+    return action
 
 
 class QNet(nn.Module):
@@ -93,6 +121,7 @@ class ObsNorm(nn.Module):
     self.register_buffer("mean", torch.zeros(1, dim, device=device))
     self.register_buffer("var", torch.ones(1, dim, device=device))
     self.register_buffer("count", torch.tensor(1e-4, device=device))
+    self.exact_teacher_scale = False
 
   def update(self, obs):
     if not self.training:
@@ -110,10 +139,22 @@ class ObsNorm(nn.Module):
     self.count = tot
 
   def forward(self, obs):
+    if self.exact_teacher_scale:
+      return (obs - self.mean) / (self.var.sqrt() + 1e-2)
     return (obs - self.mean) / (self.var + 1e-8).sqrt().clamp(1e-2, None)
 
 
-def initialize_from_ppo(actor, normalizer, path, obs_dim, act_dim, device):
+def initialize_from_ppo(
+  actor,
+  normalizer,
+  path,
+  obs_dim,
+  act_dim,
+  device,
+  log_std,
+  action_bound,
+  residual_scale,
+):
   """Seed a corrective run from a verified PPO teacher and freeze its input stats."""
   checkpoint = torch.load(path, map_location=device, weights_only=False)
   source = checkpoint["actor_state_dict"]
@@ -132,17 +173,29 @@ def initialize_from_ppo(actor, normalizer, path, obs_dim, act_dim, device):
   normalizer.eval()
 
   with torch.no_grad():
+    if residual_scale:
+      actor.set_reference(teacher, action_bound, residual_scale)
+      normalizer.exact_teacher_scale = True
+      if isinstance(actor, ActorSAC):
+        actor.mean.weight.zero_()
+        actor.mean.bias.zero_()
+        actor.log_std.weight.zero_()
+        actor.log_std.bias.fill_(log_std)
+      else:
+        actor.net[6].weight.zero_()
+        actor.net[6].bias.zero_()
+      return teacher
     if isinstance(actor, ActorSAC):
       for index in (0, 2, 4):
         actor.trunk[index].load_state_dict(teacher[index].state_dict())
-      actor.mean.weight.copy_(teacher[6].weight / G1_ACTION_BOUND)
-      actor.mean.bias.copy_(teacher[6].bias / G1_ACTION_BOUND)
+      actor.mean.weight.copy_(teacher[6].weight / action_bound)
+      actor.mean.bias.copy_(teacher[6].bias / action_bound)
       actor.log_std.weight.zero_()
-      actor.log_std.bias.fill_(-2.5)
+      actor.log_std.bias.fill_(log_std)
     else:
       actor.net.load_state_dict(teacher.state_dict())
-      actor.net[6].weight.div_(G1_ACTION_BOUND)
-      actor.net[6].bias.div_(G1_ACTION_BOUND)
+      actor.net[6].weight.div_(action_bound)
+      actor.net[6].bias.div_(action_bound)
   return teacher
 
 
@@ -196,7 +249,22 @@ def main():
   p.add_argument("--resume-from", default=None)
   p.add_argument("--teacher", type=Path)
   p.add_argument("--teacher-weight", type=float, default=50.0)
+  p.add_argument("--actor-lr", type=float)
+  p.add_argument("--actor-prior-mix", type=float, default=0.0)
+  p.add_argument("--teacher-log-std", type=float, default=-2.5)
+  p.add_argument("--teacher-residual", type=float, default=0.0)
+  p.add_argument("--teacher-entropy-scale", type=float, default=1.5)
   args = p.parse_args()
+  if not 0.0 <= args.actor_prior_mix <= 1.0:
+    p.error("--actor-prior-mix must be in [0, 1]")
+  if (
+    not 0.0 <= args.teacher_residual <= 1.0
+    or args.teacher_residual
+    and not args.teacher
+  ):
+    p.error("--teacher-residual must be in [0, 1] and requires --teacher when enabled")
+  if args.actor_prior_mix and not args.teacher:
+    p.error("--actor-prior-mix requires --teacher")
   if args.teacher and args.resume_from:
     p.error("--teacher and --resume-from are mutually exclusive")
 
@@ -211,6 +279,7 @@ def main():
   torch.backends.cuda.matmul.allow_tf32 = True
   torch.backends.cudnn.allow_tf32 = True
 
+  action_bound = g1_action_bound(args.task)
   short = args.task.split("-")[1].lower()
   out_dir = Path(args.log_root) / f"{args.algo}_{short}"
   out_dir.mkdir(parents=True, exist_ok=True)
@@ -220,7 +289,7 @@ def main():
   env_cfg.seed = args.seed
   env_cfg.is_finite_horizon = True
   env = ManagerBasedRlEnv(cfg=env_cfg, device=device)
-  env = RslRlVecEnvWrapper(env, clip_actions=G1_ACTION_BOUND)
+  env = RslRlVecEnvWrapper(env, clip_actions=action_bound)
 
   obs_td, _ = env.reset()
   obs_dim = obs_td["actor"].shape[-1]
@@ -229,7 +298,9 @@ def main():
 
   if args.algo == "sac":
     actor = ActorSAC(obs_dim, act_dim).to(device)
-    target_entropy = -float(act_dim) * (1.5 if args.teacher else 1.0)
+    target_entropy = -float(act_dim) * (
+      args.teacher_entropy_scale if args.teacher else 1.0
+    )
     initial_log_alpha = math.log(0.01) if args.teacher else 0.0
     log_alpha = torch.full((1,), initial_log_alpha, device=device, requires_grad=True)
     alpha_opt = torch.optim.Adam([log_alpha], lr=args.lr)
@@ -244,14 +315,31 @@ def main():
 
   obs_norm = ObsNorm(obs_dim, device)
   teacher = None
+  actor_prior = None
   if args.teacher:
     teacher = initialize_from_ppo(
-      actor, obs_norm, args.teacher, obs_dim, act_dim, device
+      actor,
+      obs_norm,
+      args.teacher,
+      obs_dim,
+      act_dim,
+      device,
+      args.teacher_log_std,
+      action_bound,
+      args.teacher_residual,
     )
-    actor_t.load_state_dict(actor.state_dict())
+    actor_t = copy.deepcopy(actor).requires_grad_(False)
+    if args.actor_prior_mix:
+      actor_prior = copy.deepcopy(actor).requires_grad_(False)
     print(f"[teacher] initialized corrective run from {args.teacher}")
   if args.resume_from:
     ck = torch.load(args.resume_from, map_location=device, weights_only=False)
+    if ck.get("teacher_residual", 0):
+      reference = mlp([obs_dim, 512, 256, 128, act_dim]).to(device)
+      actor.set_reference(
+        reference.requires_grad_(False), action_bound, ck["teacher_residual"]
+      )
+      obs_norm.exact_teacher_scale = True
     actor.load_state_dict(ck["actor"])
     if "obs_norm" in ck:
       obs_norm.load_state_dict(ck["obs_norm"])
@@ -259,11 +347,11 @@ def main():
     q2.load_state_dict(ck["q2"])
     q1_t.load_state_dict(ck["q1"])
     q2_t.load_state_dict(ck["q2"])
-    actor_t.load_state_dict(ck["actor"])
+    actor_t = copy.deepcopy(actor).requires_grad_(False)
     print(f"[resume] loaded {args.resume_from}")
 
   q_opt = torch.optim.Adam(list(q1.parameters()) + list(q2.parameters()), lr=args.lr)
-  a_opt = torch.optim.Adam(actor.parameters(), lr=args.lr)
+  a_opt = torch.optim.Adam(actor.parameters(), lr=args.actor_lr or args.lr)
 
   replay = Replay(args.replay_capacity, obs_dim, act_dim, device)
   metrics_path = out_dir / "metrics.jsonl"
@@ -289,8 +377,9 @@ def main():
         action = torch.rand(n_envs, act_dim, device=device) * 2 - 1
       else:
         with torch.no_grad():
-          reference = teacher(obs_norm(obs_td["actor"])) / G1_ACTION_BOUND
-          action = (reference + 0.04 * torch.randn_like(reference)).clamp(-1, 1)
+          reference = teacher(obs_norm(obs_td["actor"])) / action_bound
+          noise = min(args.explore_noise, 0.04)
+          action = (reference + noise * torch.randn_like(reference)).clamp(-1, 1)
     elif isinstance(actor, ActorSAC):
       with torch.no_grad():
         action, _ = actor.sample(obs_norm(obs_td["actor"]))
@@ -301,7 +390,7 @@ def main():
         ).clamp(-0.5, 0.5)
         action = (actor(obs_norm(obs_td["actor"])) + noise).clamp(-1, 1)
 
-    next_td, rew, done, extras = env.step(action * G1_ACTION_BOUND)
+    next_td, rew, done, _ = env.step(action * action_bound)
     s = obs_td["actor"]
     ns = next_td["actor"]
     replay.add(s, action, rew, ns, done.float())
@@ -356,7 +445,7 @@ def main():
             a_loss = -q1(s_b, actor(s_b)).mean()
           if teacher is not None:
             with torch.no_grad():
-              reference = (teacher(s_b) / G1_ACTION_BOUND).clamp(-1, 1)
+              reference = (teacher(s_b) / action_bound).clamp(-1, 1)
             policy_action = (
               actor.sample(s_b, deterministic=True)[0]
               if isinstance(actor, ActorSAC)
@@ -368,6 +457,11 @@ def main():
           a_opt.step()
 
           with torch.no_grad():
+            if actor_prior is not None:
+              for current, initial in zip(
+                actor.parameters(), actor_prior.parameters(), strict=True
+              ):
+                current.lerp_(initial, args.actor_prior_mix)
             for p_new, p_old in zip(
               actor.parameters(), actor_t.parameters(), strict=True
             ):
@@ -404,6 +498,7 @@ def main():
         "q1": q1.state_dict(),
         "q2": q2.state_dict(),
         "obs_norm": obs_norm.state_dict(),
+        "teacher_residual": actor.residual_scale,
       }
       torch.save(ck, out_dir / "latest.pt")
       if total >= next_snapshot and total < args.total_steps:
@@ -423,7 +518,7 @@ def main():
         action, _ = actor.sample(obs_norm(obs_td["actor"]), deterministic=True)
       else:
         action = actor(obs_norm(obs_td["actor"]))
-    obs_td, rew, done, _ = env.step(action * G1_ACTION_BOUND)
+    obs_td, rew, done, _ = env.step(action * action_bound)
     eval_ret += rew
     if done.any():
       eval_dones.extend(eval_ret[done.bool()].tolist())
@@ -433,6 +528,8 @@ def main():
     "algo": args.algo,
     "task": args.task,
     "teacher_initialized": args.teacher is not None,
+    "teacher_residual": actor.residual_scale,
+    "action_bound": action_bound,
     "total_steps": total,
     "final_eval_return": round(eval_mean, 3),
     "eval_episodes": len(eval_dones),
@@ -449,6 +546,7 @@ def main():
       "q1": q1.state_dict(),
       "q2": q2.state_dict(),
       "obs_norm": obs_norm.state_dict(),
+      "teacher_residual": actor.residual_scale,
     },
     out_dir / "final.pt",
   )

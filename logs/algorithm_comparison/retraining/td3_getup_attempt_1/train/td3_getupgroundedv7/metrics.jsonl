@@ -1,0 +1,11 @@
+{"steps": 1003520, "mean_episode_return": 0.0, "episodes_done": 0, "gradient_updates": 956, "elapsed_s": 6.3, "steps_per_s": 160324, "q_loss": 0.0018, "actor_loss": -0.2092}
+{"steps": 2002944, "mean_episode_return": 0.0, "episodes_done": 0, "gradient_updates": 1932, "elapsed_s": 13.3, "steps_per_s": 150345, "q_loss": 0.0002, "actor_loss": -1.1793}
+{"steps": 3002368, "mean_episode_return": 0.0, "episodes_done": 0, "gradient_updates": 2908, "elapsed_s": 20.3, "steps_per_s": 147676, "q_loss": 0.0002, "actor_loss": -2.1654}
+{"steps": 4001792, "mean_episode_return": 0.0, "episodes_done": 0, "gradient_updates": 3884, "elapsed_s": 27.3, "steps_per_s": 146840, "q_loss": 0.0003, "actor_loss": -3.2298}
+{"steps": 5001216, "mean_episode_return": 385.987, "episodes_done": 4096, "gradient_updates": 4860, "elapsed_s": 34.1, "steps_per_s": 146453, "q_loss": 0.0446, "actor_loss": -2.8094}
+{"steps": 6000640, "mean_episode_return": 385.987, "episodes_done": 4096, "gradient_updates": 5836, "elapsed_s": 41.1, "steps_per_s": 146066, "q_loss": 0.0006, "actor_loss": -4.7396}
+{"steps": 7000064, "mean_episode_return": 385.987, "episodes_done": 4096, "gradient_updates": 6812, "elapsed_s": 48.0, "steps_per_s": 145905, "q_loss": 0.0006, "actor_loss": -5.7669}
+{"steps": 8003584, "mean_episode_return": 385.987, "episodes_done": 4096, "gradient_updates": 7792, "elapsed_s": 55.0, "steps_per_s": 145455, "q_loss": 0.0006, "actor_loss": -6.8993}
+{"steps": 9003008, "mean_episode_return": 405.657, "episodes_done": 8192, "gradient_updates": 8768, "elapsed_s": 61.9, "steps_per_s": 145358, "q_loss": 0.2449, "actor_loss": -5.2641}
+{"steps": 10002432, "mean_episode_return": 405.657, "episodes_done": 8192, "gradient_updates": 9744, "elapsed_s": 69.0, "steps_per_s": 145052, "q_loss": 0.0012, "actor_loss": -7.9036}
+{"steps": 10027008, "mean_episode_return": 405.657, "episodes_done": 8192, "gradient_updates": 9768, "elapsed_s": 69.1, "steps_per_s": 145034, "q_loss": 0.001, "actor_loss": -7.8898}

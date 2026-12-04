@@ -1,0 +1,8 @@
+{"steps": 1003520, "mean_episode_return": -5.497, "episodes_done": 27805, "gradient_updates": 956, "elapsed_s": 14.4, "steps_per_s": 69717, "q_loss": 0.0221, "actor_loss": 0.7613}
+{"steps": 2002944, "mean_episode_return": -14.742, "episodes_done": 58017, "gradient_updates": 1932, "elapsed_s": 38.3, "steps_per_s": 52270, "q_loss": 0.0138, "actor_loss": 1.0523}
+{"steps": 3002368, "mean_episode_return": -5.711, "episodes_done": 86555, "gradient_updates": 2908, "elapsed_s": 57.7, "steps_per_s": 52022, "q_loss": 0.025, "actor_loss": 1.5363}
+{"steps": 4001792, "mean_episode_return": -3.429, "episodes_done": 129226, "gradient_updates": 3884, "elapsed_s": 77.4, "steps_per_s": 51679, "q_loss": 0.0322, "actor_loss": 1.6778}
+{"steps": 5001216, "mean_episode_return": -2.403, "episodes_done": 309198, "gradient_updates": 4860, "elapsed_s": 97.0, "steps_per_s": 51533, "q_loss": 0.0186, "actor_loss": 1.2127}
+{"steps": 6000640, "mean_episode_return": -2.148, "episodes_done": 508173, "gradient_updates": 5836, "elapsed_s": 116.3, "steps_per_s": 51615, "q_loss": 0.0065, "actor_loss": 1.0133}
+{"steps": 7000064, "mean_episode_return": -1.953, "episodes_done": 709039, "gradient_updates": 6812, "elapsed_s": 135.5, "steps_per_s": 51655, "q_loss": 0.0025, "actor_loss": 0.8652}
+{"steps": 8003584, "mean_episode_return": -2.134, "episodes_done": 906126, "gradient_updates": 7792, "elapsed_s": 154.9, "steps_per_s": 51680, "q_loss": 0.0063, "actor_loss": 0.8589}

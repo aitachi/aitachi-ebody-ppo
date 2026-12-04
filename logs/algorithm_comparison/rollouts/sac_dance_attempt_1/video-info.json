@@ -1,0 +1,15 @@
+{
+    "programs": [
+
+    ],
+    "streams": [
+        {
+            "width": 640,
+            "height": 480,
+            "nb_frames": "250"
+        }
+    ],
+    "format": {
+        "duration": "10.000000"
+    }
+}

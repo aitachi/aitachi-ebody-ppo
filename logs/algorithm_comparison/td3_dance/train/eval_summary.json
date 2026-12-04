@@ -1,0 +1,8 @@
+{
+  "algo": "td3",
+  "task": "Custom-DanceStepV3-Flat-Unitree-G1",
+  "total_steps": 60063744,
+  "final_eval_return": 27.531,
+  "eval_episodes": 11656,
+  "elapsed_s": 2160.1
+}

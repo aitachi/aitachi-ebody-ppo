@@ -1,0 +1,25 @@
+{
+  "pass": true,
+  "reviewed_at": "2026-12-05T07:07:52.012398+08:00",
+  "finding": "Upright alternating steps and upper-body choreography remain visible throughout the clip.",
+  "evaluation": {
+    "task": "Custom-DanceStepV3-Flat-Unitree-G1",
+    "algorithm": "ppo",
+    "seed": 2026,
+    "episodes": 64,
+    "action_limit": 5.0,
+    "action_gain": 1.0,
+    "mean_return": 336.2147521972656,
+    "return_std": 4.7611002922058105,
+    "mean_episode_s": 20.0,
+    "mean_lifts_per_foot": [
+      13.015625,
+      13.921875
+    ],
+    "contact_phase_agreement": 0.9725155830383301,
+    "raw_contact_phase_agreement": 0.9725155830383301,
+    "upright_fraction": 1.0,
+    "success_rate": 1.0,
+    "first_passing_env": 0
+  }
+}

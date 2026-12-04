@@ -1,0 +1,11 @@
+{
+  "task": "Custom-Backward-Flat-Unitree-G1",
+  "algorithm": "ppo",
+  "seed": 2026,
+  "episodes": 64,
+  "mean_return": 99.35104370117188,
+  "return_std": 2.91671085357666,
+  "mean_episode_s": 20.0,
+  "mean_abs_vx_error_m_s": 0.07892818003892899,
+  "full_length_rate": 1.0
+}

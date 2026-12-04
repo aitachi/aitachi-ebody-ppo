@@ -1,0 +1,13 @@
+{
+  "task": "Custom-Backward-Flat-Unitree-G1",
+  "algorithm": "td3",
+  "seed": 2026,
+  "episodes": 64,
+  "mean_return": 110.40890502929688,
+  "return_std": 1.243955135345459,
+  "mean_episode_s": 20.0,
+  "mean_abs_vx_error_m_s": 0.05501433461904526,
+  "full_length_rate": 1.0,
+  "success_rate": 1.0,
+  "first_passing_env": 0
+}

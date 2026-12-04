@@ -1,0 +1,26 @@
+{
+  "pass": true,
+  "reviewed_at": "2026-12-05T07:25:53.280331+08:00",
+  "finding": "The replay starts on the floor, rolls into hand and foot support, pushes up and settles into standing. No ballistic takeoff appears in the recovery frames.",
+  "evaluation": {
+    "task": "Custom-GetupGroundedV7-Flat-Unitree-G1",
+    "algorithm": "sac",
+    "seed": 2026,
+    "episodes": 64,
+    "action_limit": 3.25,
+    "action_gain": 1.0,
+    "mean_return": 382.00628662109375,
+    "return_std": 121.57838439941406,
+    "mean_episode_s": 20.0,
+    "success_rate": 0.84375,
+    "first_passing_env": 0,
+    "grounded_rate": 0.921875,
+    "stable_standing_rate": 0.921875,
+    "stable_and_supported_rate": 0.890625,
+    "mean_peak_unsupported_upward_speed_m_s": 0.9619334936141968,
+    "mean_peak_upward_speed_m_s": 1.2795867919921875,
+    "peak_upward_speed_within_first_200ms_rate": 0.0,
+    "mean_longest_airborne_s": 0.0612499974668026,
+    "mean_time_to_stand_s": 2.9474074840545654
+  }
+}

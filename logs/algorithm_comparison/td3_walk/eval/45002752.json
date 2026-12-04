@@ -1,0 +1,13 @@
+{
+  "task": "Custom-Walk-Flat-Unitree-G1",
+  "algorithm": "td3",
+  "seed": 2026,
+  "episodes": 64,
+  "mean_return": -2.6186718940734863,
+  "return_std": 0.10430055856704712,
+  "mean_episode_s": 0.10312499105930328,
+  "mean_abs_vx_error_m_s": 0.6706621646881104,
+  "full_length_rate": 0.0,
+  "success_rate": 0.0,
+  "first_passing_env": null
+}

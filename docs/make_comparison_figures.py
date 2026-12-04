@@ -23,7 +23,8 @@ def read_evaluations(logs):
     data = {}
     for label in TASKS:
         for algo in ALGORITHMS:
-            path = logs / f"{algo}_{label}" / "eval"
+            evaluation = "eval_verified" if label == "dance" else "eval"
+            path = logs / f"{algo}_{label}" / evaluation
             rows = []
             for result in sorted(path.glob("*.json"), key=lambda file: int(file.stem)):
                 row = json.loads(result.read_text())
@@ -96,17 +97,57 @@ def format_rows(data):
     return rows
 
 
-def write_results(repo, rows, results_available):
+def accepted_repairs(logs):
+    output = []
+    for task, (title, metric, _) in TASKS.items():
+        for algo in ALGORITHMS:
+            prefix = f"{algo}_{task}_attempt_"
+            attempts = sorted(
+                (logs / "rollouts").glob(f"{prefix}*"),
+                key=lambda folder: int(folder.name.removeprefix(prefix)),
+            )
+            for folder in attempts:
+                review = folder / "review.json"
+                if not review.exists():
+                    continue
+                verdict = json.loads(review.read_text())
+                if not verdict["pass"]:
+                    continue
+                result = verdict["evaluation"]
+                primary = (
+                    f"{result[metric]:.3f} m/s" if metric != "success_rate"
+                    else f"{result[metric]:.1%}"
+                )
+                output.append((title, algo.upper(), folder.name.rsplit("_", 1)[-1],
+                               f"{result['success_rate']:.1%}", primary))
+                break
+    return output
+
+
+def write_results(repo, rows, results_available, repairs):
     docs = repo / "docs"
     latex = [
         r"\subsection{同预算评估结果}",
-        r"表中的空缺表示对应训练尚未完成最终评估。前进和倒退的主指标为纵向速度 MAE，舞蹈和起身的主指标为验收成功率。",
+        r"前进和倒退的主指标为纵向速度 MAE，舞蹈和起身的主指标为验收成功率。每行记录该组合在固定预算终点的独立评估。",
         r"\begin{center}\small",
         r"\begin{tabular}{@{}llrrl@{}}\toprule",
         r"任务 & 算法 & 回报 & 主指标 & 补充指标\\\midrule",
     ]
     latex.extend(" & ".join(value.replace("%", chr(92) + "%") for value in row) + chr(92) * 2 for row in rows)
     latex.extend([r"\bottomrule\end{tabular}\end{center}"])
+    if repairs:
+        latex.extend([
+            r"\subsection{修正重训与视频验收}",
+            r"下列为独立的 PPO 热启动纠正实验。使用经验证的 PPO 策略初始化，增加约一千万环境步。"
+            r"这些回报和指标单独报告，原同预算训练结果保留。",
+            r"\begin{center}\small",
+            r"\begin{tabular}{@{}lllrr@{}}\toprule",
+            r"任务 & 算法 & 重训序号 & 成功率 & 主指标" + chr(92) * 2 + r"\midrule",
+        ])
+        latex.extend(" & ".join(value.replace("%", chr(92) + "%") for value in row)
+                     + chr(92) * 2 for row in repairs)
+        latex.extend([r"\bottomrule\end{tabular}\end{center}"])
+
     if results_available:
         latex.extend([
             r"\clearpage",
@@ -126,10 +167,23 @@ def write_results(repo, rows, results_available):
         start, "", "| Task | Algorithm | Mean return | Primary metric | Secondary metric |",
         "|---|---|---:|---:|---|",
         *("| " + " | ".join(row) + " |" for row in rows),
-        "", "A dash marks a final evaluation that is pending.", "",
+        "",
     ]
+    if any(row[2] == "-" for row in rows):
+        lines.extend(["A dash marks a final evaluation that is pending.", ""])
     if results_available:
         lines.extend(["![Held-out performance by environment steps](docs/figures/algo_benchmark.png)", ""])
+    if repairs:
+        lines.extend([
+            "### Corrective training and accepted rollouts",
+            "",
+            "These are separate PPO-initialized corrective runs with roughly 10 million additional environment steps.",
+            "",
+            "| Task | Algorithm | Attempt | Success rate | Primary metric |",
+            "|---|---|---:|---:|---:|",
+            *("| " + " | ".join(row) + " |" for row in repairs),
+            "",
+        ])
     lines.append(end)
     block = "\n".join(lines)
     if start in content:
@@ -151,7 +205,7 @@ def main():
     available = any(data.values())
     if available:
         plot(data, args.repo / "docs" / "figures")
-    write_results(args.repo, format_rows(data), available)
+    write_results(args.repo, format_rows(data), available, accepted_repairs(args.logs))
 
 
 if __name__ == "__main__":

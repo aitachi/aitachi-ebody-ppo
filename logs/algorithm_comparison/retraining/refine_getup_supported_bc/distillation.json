@@ -1,0 +1,37 @@
+{
+  "teacher": "/home/sun/\u684c\u9762/ppo/logs/comparison/refined/getup/v2_model_1400.pt",
+  "sampled_trajectories": 2048,
+  "accepted_trajectories": 265,
+  "transitions": 79500,
+  "seed": 73,
+  "loss": [
+    {
+      "update": 1,
+      "mse": 1.8521581888198853
+    },
+    {
+      "update": 101,
+      "mse": 0.030967507511377335
+    },
+    {
+      "update": 201,
+      "mse": 0.021734818816184998
+    },
+    {
+      "update": 301,
+      "mse": 0.01545781921595335
+    },
+    {
+      "update": 401,
+      "mse": 0.013441404327750206
+    },
+    {
+      "update": 501,
+      "mse": 0.011764872819185257
+    },
+    {
+      "update": 600,
+      "mse": 0.010161054320633411
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "task": "Custom-DanceStepV3-Flat-Unitree-G1",
+  "algorithm": "sac",
+  "seed": 2026,
+  "episodes": 64,
+  "action_limit": 5.0,
+  "action_gain": 1.0,
+  "mean_return": 205.32742309570312,
+  "return_std": 1.4313298463821411,
+  "mean_episode_s": 20.0,
+  "mean_lifts_per_foot": [
+    0.0,
+    0.1875
+  ],
+  "contact_phase_agreement": 0.004812499508261681,
+  "raw_contact_phase_agreement": 0.8589844107627869,
+  "upright_fraction": 0.004999999888241291,
+  "success_rate": 0.0,
+  "first_passing_env": null
+}

@@ -1,20 +1,35 @@
 \subsection{同预算评估结果}
-表中的空缺表示对应训练尚未完成最终评估。前进和倒退的主指标为纵向速度 MAE，舞蹈和起身的主指标为验收成功率。
+前进和倒退的主指标为纵向速度 MAE，舞蹈和起身的主指标为验收成功率。每行记录该组合在固定预算终点的独立评估。
 \begin{center}\small
 \begin{tabular}{@{}llrrl@{}}\toprule
 任务 & 算法 & 回报 & 主指标 & 补充指标\\\midrule
 Walk & PPO & 89.98 & 0.161 m/s & 100.0\% full-length\\
-Walk & TD3 & - & - & -\\
-Walk & SAC & - & - & -\\
+Walk & TD3 & -2.47 & 0.540 m/s & 0.0\% full-length\\
+Walk & SAC & -0.82 & 0.582 m/s & 0.0\% full-length\\
 Backward & PPO & 99.35 & 0.079 m/s & 100.0\% full-length\\
 Backward & TD3 & -0.05 & 1.103 m/s & 0.0\% full-length\\
-Backward & SAC & - & - & -\\
-Stepping dance & PPO & - & - & -\\
-Stepping dance & TD3 & - & - & -\\
-Stepping dance & SAC & - & - & -\\
-Ground-supported get-up & PPO & - & - & -\\
-Ground-supported get-up & TD3 & - & - & -\\
-Ground-supported get-up & SAC & - & - & -\\
+Backward & SAC & -0.63 & 0.839 m/s & 0.0\% full-length\\
+Stepping dance & PPO & 336.21 & 100.0\% & 97.3\% phase match\\
+Stepping dance & TD3 & 50.75 & 0.0\% & 53.1\% phase match\\
+Stepping dance & SAC & 217.80 & 0.0\% & 0.4\% phase match\\
+Ground-supported get-up & PPO & 72.73 & 0.0\% & 100.0\% grounded\\
+Ground-supported get-up & TD3 & 51.19 & 0.0\% & 100.0\% grounded\\
+Ground-supported get-up & SAC & 23.98 & 0.0\% & 100.0\% grounded\\
+\bottomrule\end{tabular}\end{center}
+\subsection{修正重训与视频验收}
+下列为独立的 PPO 热启动纠正实验。使用经验证的 PPO 策略初始化，增加约一千万环境步。这些回报和指标单独报告，原同预算训练结果保留。
+\begin{center}\small
+\begin{tabular}{@{}lllrr@{}}\toprule
+任务 & 算法 & 重训序号 & 成功率 & 主指标\\\midrule
+Walk & TD3 & 1 & 100.0\% & 0.049 m/s\\
+Walk & SAC & 2 & 100.0\% & 0.050 m/s\\
+Backward & TD3 & 1 & 100.0\% & 0.055 m/s\\
+Backward & SAC & 1 & 100.0\% & 0.104 m/s\\
+Stepping dance & TD3 & 1 & 100.0\% & 100.0\%\\
+Stepping dance & SAC & 1 & 100.0\% & 100.0\%\\
+Ground-supported get-up & PPO & 2 & 84.4\% & 84.4\%\\
+Ground-supported get-up & TD3 & 1 & 82.8\% & 82.8\%\\
+Ground-supported get-up & SAC & 1 & 84.4\% & 84.4\%\\
 \bottomrule\end{tabular}\end{center}
 \clearpage
 \begin{center}

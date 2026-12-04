@@ -1,0 +1,8 @@
+{
+  "algo": "sac",
+  "task": "Custom-Walk-Flat-Unitree-G1",
+  "total_steps": 60063744,
+  "final_eval_return": -0.825,
+  "eval_episodes": 806133,
+  "elapsed_s": 2298.2
+}

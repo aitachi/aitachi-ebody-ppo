@@ -1,0 +1,16 @@
+{
+  "ppo_walk": "ppo_walk",
+  "td3_walk": "td3_walk_attempt_1",
+  "sac_walk": "sac_walk_attempt_2",
+  "ppo_backward": "ppo_backward",
+  "td3_backward": "td3_backward_attempt_1",
+  "sac_backward": "sac_backward_attempt_1",
+  "ppo_dance": "ppo_dance",
+  "td3_dance": "td3_dance_attempt_1",
+  "sac_dance": "sac_dance_attempt_1",
+  "ppo_getup": "ppo_getup_attempt_2",
+  "td3_getup": "td3_getup_attempt_1",
+  "sac_getup": "sac_getup_attempt_1",
+  "refine_dance": "refine_dance",
+  "refine_getup": "refine_getup"
+}

@@ -1,0 +1,10 @@
+{
+  "algo": "td3",
+  "task": "Custom-GetupGroundedV7-Flat-Unitree-G1",
+  "teacher_initialized": false,
+  "action_bound": 3.25,
+  "total_steps": 60063744,
+  "final_eval_return": 53.74,
+  "eval_episodes": 4096,
+  "elapsed_s": 1261.9
+}

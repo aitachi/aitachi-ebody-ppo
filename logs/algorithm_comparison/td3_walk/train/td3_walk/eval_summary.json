@@ -1,0 +1,9 @@
+{
+  "algo": "td3",
+  "task": "Custom-Walk-Flat-Unitree-G1",
+  "teacher_initialized": false,
+  "total_steps": 60063744,
+  "final_eval_return": -2.482,
+  "eval_episodes": 819200,
+  "elapsed_s": 1267.8
+}

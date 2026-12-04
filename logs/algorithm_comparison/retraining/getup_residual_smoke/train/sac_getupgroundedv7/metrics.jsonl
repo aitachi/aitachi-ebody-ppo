@@ -1,0 +1,4 @@
+{"steps": 256, "mean_episode_return": 0.0, "episodes_done": 0, "gradient_updates": 4, "elapsed_s": 0.2, "steps_per_s": 1073, "q_loss": 0.4297, "actor_loss": 0.0, "alpha": 0.01}
+{"steps": 512, "mean_episode_return": 0.0, "episodes_done": 0, "gradient_updates": 20, "elapsed_s": 0.5, "steps_per_s": 1055, "q_loss": 0.1092, "actor_loss": 0.0, "alpha": 0.01}
+{"steps": 768, "mean_episode_return": 0.0, "episodes_done": 0, "gradient_updates": 36, "elapsed_s": 0.7, "steps_per_s": 1121, "q_loss": 0.0393, "actor_loss": 0.0, "alpha": 0.01}
+{"steps": 1024, "mean_episode_return": 0.0, "episodes_done": 0, "gradient_updates": 52, "elapsed_s": 0.9, "steps_per_s": 1169, "q_loss": 0.0283, "actor_loss": 0.0, "alpha": 0.01}

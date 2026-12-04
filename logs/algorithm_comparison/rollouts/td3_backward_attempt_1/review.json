@@ -1,0 +1,18 @@
+{
+  "pass": true,
+  "reviewed_at": "2026-12-05T06:03:22.827661+08:00",
+  "finding": "The teacher-initialized corrective TD3 policy maintains continuous backward stepping and completes the full clip.",
+  "evaluation": {
+    "task": "Custom-Backward-Flat-Unitree-G1",
+    "algorithm": "td3",
+    "seed": 2026,
+    "episodes": 64,
+    "mean_return": 110.4085693359375,
+    "return_std": 1.2449852228164673,
+    "mean_episode_s": 20.0,
+    "mean_abs_vx_error_m_s": 0.05500498786568642,
+    "full_length_rate": 1.0,
+    "success_rate": 1.0,
+    "first_passing_env": 0
+  }
+}

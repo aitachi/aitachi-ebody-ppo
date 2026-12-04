@@ -1,0 +1,26 @@
+{
+  "pass": true,
+  "reviewed_at": "2026-12-05T07:14:53.347771+08:00",
+  "finding": "The robot stays grounded while rolling, establishes hand and foot support, rises, and maintains its stance through the rollout.",
+  "evaluation": {
+    "task": "Custom-GetupGroundedV7-Flat-Unitree-G1",
+    "algorithm": "ppo",
+    "seed": 2026,
+    "episodes": 64,
+    "action_limit": 3.25,
+    "action_gain": 1.0,
+    "mean_return": 382.61077880859375,
+    "return_std": 119.48870849609375,
+    "mean_episode_s": 20.0,
+    "success_rate": 0.84375,
+    "first_passing_env": 0,
+    "grounded_rate": 0.875,
+    "stable_standing_rate": 0.9375,
+    "stable_and_supported_rate": 0.890625,
+    "mean_peak_unsupported_upward_speed_m_s": 0.9326985478401184,
+    "mean_peak_upward_speed_m_s": 1.2645995616912842,
+    "peak_upward_speed_within_first_200ms_rate": 0.015625,
+    "mean_longest_airborne_s": 0.05968749523162842,
+    "mean_time_to_stand_s": 3.558518648147583
+  }
+}

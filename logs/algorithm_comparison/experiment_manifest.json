@@ -1,0 +1,149 @@
+{
+  "training_seed": 42,
+  "evaluation_seed": 2026,
+  "episodes_per_evaluation": 64,
+  "environment_steps_per_fixed_budget_run": 60063744,
+  "parallel_environments_per_fixed_budget_run": 4096,
+  "control_frequency_hz": 50,
+  "episode_limit_s": 20,
+  "mjlab_revision": "a982b2105607524dd5f3567e12ae6cbc325113de",
+  "workers": {
+    "local": "NVIDIA GeForce RTX 3090",
+    "51764": "NVIDIA GeForce RTX 3080 Ti",
+    "14849": "NVIDIA GeForce RTX 3080 Ti"
+  },
+  "runs": {
+    "ppo_walk": {
+      "task_id": "Custom-Walk-Flat-Unitree-G1",
+      "algorithm": "ppo",
+      "worker": "local",
+      "action_bound": 5,
+      "timestamps": {
+        "started": "2026-12-05T05:23:12+08:00",
+        "trained": "2026-12-05T05:46:41+08:00",
+        "completed": "2026-12-05T05:47:45+08:00"
+      }
+    },
+    "td3_walk": {
+      "task_id": "Custom-Walk-Flat-Unitree-G1",
+      "algorithm": "td3",
+      "worker": "local",
+      "action_bound": 5,
+      "timestamps": {
+        "started": "2026-12-05T05:50:45+08:00",
+        "trained": "2026-12-05T06:12:00+08:00",
+        "completed": "2026-12-05T06:12:49+08:00"
+      }
+    },
+    "sac_walk": {
+      "task_id": "Custom-Walk-Flat-Unitree-G1",
+      "algorithm": "sac",
+      "worker": "51764",
+      "action_bound": 5,
+      "timestamps": {
+        "started": "2026-12-05T05:27:22+08:00",
+        "trained": "2026-12-05T06:05:57+08:00",
+        "completed": "2026-12-05T06:09:09+08:00"
+      }
+    },
+    "ppo_backward": {
+      "task_id": "Custom-Backward-Flat-Unitree-G1",
+      "algorithm": "ppo",
+      "worker": "local",
+      "action_bound": 5,
+      "timestamps": {
+        "started": "2026-12-05T05:20:18+08:00",
+        "trained": "2026-12-05T05:42:42+08:00",
+        "completed": "2026-12-05T05:44:03+08:00"
+      }
+    },
+    "td3_backward": {
+      "task_id": "Custom-Backward-Flat-Unitree-G1",
+      "algorithm": "td3",
+      "worker": "14849",
+      "action_bound": 5,
+      "timestamps": {
+        "started": "2026-12-05T05:27:22+08:00",
+        "trained": "2026-12-05T05:54:41+08:00",
+        "completed": "2026-12-05T05:56:07+08:00"
+      }
+    },
+    "sac_backward": {
+      "task_id": "Custom-Backward-Flat-Unitree-G1",
+      "algorithm": "sac",
+      "worker": "local",
+      "action_bound": 5,
+      "timestamps": {
+        "started": "2026-12-05T05:44:03+08:00",
+        "trained": "2026-12-05T06:12:33+08:00",
+        "completed": "2026-12-05T06:17:10+08:00"
+      }
+    },
+    "ppo_dance": {
+      "task_id": "Custom-DanceStepV3-Flat-Unitree-G1",
+      "algorithm": "ppo",
+      "worker": "local",
+      "action_bound": 5,
+      "timestamps": {
+        "started": "2026-12-05T06:24:03+08:00",
+        "trained": "2026-12-05T06:57:54+08:00",
+        "completed": "2026-12-05T06:59:28+08:00"
+      }
+    },
+    "td3_dance": {
+      "task_id": "Custom-DanceStepV3-Flat-Unitree-G1",
+      "algorithm": "td3",
+      "worker": "14849",
+      "action_bound": 5,
+      "timestamps": {
+        "started": "2026-12-05T06:24:02+08:00",
+        "trained": "2026-12-05T07:00:19+08:00",
+        "completed": "2026-12-05T07:04:00+08:00"
+      }
+    },
+    "sac_dance": {
+      "task_id": "Custom-DanceStepV3-Flat-Unitree-G1",
+      "algorithm": "sac",
+      "worker": "51764",
+      "action_bound": 5,
+      "timestamps": {
+        "started": "2026-12-05T06:24:03+08:00",
+        "trained": "2026-12-05T06:56:08+08:00",
+        "completed": "2026-12-05T06:59:45+08:00"
+      }
+    },
+    "ppo_getup": {
+      "task_id": "Custom-GetupGroundedV7-Flat-Unitree-G1",
+      "algorithm": "ppo",
+      "worker": "local",
+      "action_bound": 3.25,
+      "timestamps": {
+        "started": "2026-12-05T06:49:32+08:00",
+        "trained": "2026-12-05T07:00:41+08:00",
+        "completed": "2026-12-05T07:01:32+08:00"
+      }
+    },
+    "td3_getup": {
+      "task_id": "Custom-GetupGroundedV7-Flat-Unitree-G1",
+      "algorithm": "td3",
+      "worker": "14849",
+      "action_bound": 3.25,
+      "timestamps": {
+        "started": "2026-12-05T06:49:32+08:00",
+        "trained": "2026-12-05T07:10:51+08:00",
+        "completed": "2026-12-05T07:14:08+08:00"
+      }
+    },
+    "sac_getup": {
+      "task_id": "Custom-GetupGroundedV7-Flat-Unitree-G1",
+      "algorithm": "sac",
+      "worker": "51764",
+      "action_bound": 3.25,
+      "timestamps": {
+        "started": "2026-12-05T06:49:32+08:00",
+        "trained": "2026-12-05T07:17:07+08:00",
+        "completed": "2026-12-05T07:20:26+08:00"
+      }
+    }
+  }
+}
