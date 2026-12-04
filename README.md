@@ -22,11 +22,6 @@ Each GIF shows the full 8-second rollout.
 | <img src="videos/walk_final.gif" width="352" alt="Walking preview"> | <img src="videos/backward_final.gif" width="352" alt="Backward walking preview"> | <img src="videos/dance_final.gif" width="352" alt="Dancing preview"> |
 | [Full MP4](videos/walk_final.mp4) | [Full MP4](videos/backward_final.mp4) | [Full MP4](videos/dance_final.mp4) |
 
-| Running | Fall recovery |
-| :--: | :--: |
-| <img src="videos/run_final.gif" width="352" alt="Running preview"> | <img src="videos/getup_final.gif" width="352" alt="Fall recovery preview"> |
-| [Full MP4](videos/run_final.mp4) | [Full MP4](videos/getup_final.mp4) |
-
 <p>
 <img src="docs/figures/training_curves.png" width="100%" alt="training curves"/>
 </p>
