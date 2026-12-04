@@ -13,10 +13,13 @@ from mjlab.managers.event_manager import EventTermCfg
 from mjlab.managers.observation_manager import ObservationTermCfg
 from mjlab.managers.reward_manager import RewardTermCfg
 from mjlab.managers.scene_entity_config import SceneEntityCfg
+from mjlab.sensor import ContactMatch, ContactSensorCfg
 from mjlab.tasks.custom.mdp import (
   ankles_flat,
+  arms_near_body,
   dance_phase,
   dance_rhythm,
+  feet_close,
   feet_under_base,
   pelvis_height,
   pelvis_height_obs,
@@ -24,6 +27,12 @@ from mjlab.tasks.custom.mdp import (
   shank_vertical,
   torso_height,
   torso_upright,
+)
+from mjlab.tasks.custom.mdp.events import floor_clearance_reset
+from mjlab.tasks.custom.mdp.rewards import (
+  dance_contact_tracking,
+  dance_steps,
+  getup_launch_cost,
 )
 from mjlab.tasks.velocity import mdp
 from mjlab.tasks.velocity.config.g1.env_cfgs import unitree_g1_flat_env_cfg
@@ -188,7 +197,9 @@ def getup_env_cfg(play: bool = False):
     func=shank_vertical,
     weight=4.0,
     params={
-      "asset_cfg": SceneEntityCfg("robot", body_names=("left_knee_link", "right_knee_link")),
+      "asset_cfg": SceneEntityCfg(
+        "robot", body_names=("left_knee_link", "right_knee_link")
+      ),
       "base_cfg": SceneEntityCfg(
         "robot", body_names=("left_ankle_roll_link", "right_ankle_roll_link")
       ),
@@ -239,6 +250,45 @@ def getup_env_cfg(play: bool = False):
   if play:
     cfg.events.pop("pull_up_force", None)
   cfg.curriculum = {}
+  return cfg
+
+
+def getup_finetune_env_cfg(play: bool = False):
+  """Posture-refinement fine-tune of the get-up skill (no assist force).
+
+  Warm-started from the v3 checkpoint; removes force-hoisting artifacts and
+  tightens standing style: symmetric feet at nominal width, arms near the
+  body, stricter pose std, stronger stand-still tracking.
+  """
+  cfg = getup_env_cfg(play=play)
+
+  cfg.events.pop("pull_up_force", None)
+
+  cfg.rewards["feet_close"] = RewardTermCfg(
+    func=feet_close,
+    weight=2.0,
+    params={
+      "asset_cfg": SceneEntityCfg(
+        "robot", body_names=("left_ankle_roll_link", "right_ankle_roll_link")
+      ),
+      "base_cfg": SceneEntityCfg("robot"),
+      "max_distance": 0.35,
+      "sigma": 0.15,
+      "min_pelvis_z": 0.6,
+    },
+  )
+  cfg.rewards["arms_near_body"] = RewardTermCfg(
+    func=arms_near_body,
+    weight=2.0,
+    params={
+      "asset_cfg": SceneEntityCfg("robot", joint_names=(".*_shoulder.*", ".*_elbow.*")),
+      "std": 0.25,
+      "min_pelvis_z": 0.6,
+    },
+  )
+  cfg.rewards["pose"].params["std_standing"] = {".*": 0.18}
+  cfg.rewards["track_linear_velocity"].weight = 1.0
+  cfg.rewards["track_angular_velocity"].weight = 1.0
   return cfg
 
 
@@ -352,4 +402,66 @@ def dance_env_cfg(play: bool = False):
   )
 
   cfg.curriculum = {}
+  return cfg
+
+
+def stepping_dance_env_cfg(play: bool = False):
+  """Dance with alternating 8 cm steps, preserving the v1 observation layout."""
+  cfg = dance_env_cfg(play=play)
+  rhythm = cfg.rewards["dance_rhythm"]
+  rhythm.params["amplitude"] = {
+    **DANCE_AMPLITUDE,
+    **{f"{side}_knee_joint": 0.32 for side in ("left", "right")},
+    **{f"{side}_ankle_pitch_joint": 0.14 for side in ("left", "right")},
+  }
+  cfg.rewards["dance_steps"] = RewardTermCfg(
+    func=dance_steps,
+    weight=5.0,
+    params={"period": DANCE_PERIOD_S, "height": 0.08},
+  )
+  cfg.rewards["foot_clearance"].weight = 0.0
+  return cfg
+
+
+def grounded_getup_env_cfg(play: bool = False):
+  """Recover without assistance, preserving the v3 observation layout."""
+  cfg = getup_finetune_env_cfg(play=play)
+  cfg.scene.sensors = (cfg.scene.sensors or ()) + (
+    ContactSensorCfg(
+      name="getup_floor_contact",
+      primary=ContactMatch(mode="subtree", pattern="pelvis", entity="robot"),
+      secondary=ContactMatch(mode="body", pattern="terrain"),
+      fields=("found",),
+      reduce="netforce",
+      num_slots=1,
+    ),
+  )
+  cfg.rewards["getup_launch"] = RewardTermCfg(
+    func=getup_launch_cost,
+    weight=-6.0,
+    params={"max_rise_speed": 0.9},
+  )
+  return cfg
+
+
+def balanced_stepping_dance_env_cfg(play: bool = False):
+  """Give actual swing clearance and opposite-foot support their own reward."""
+  cfg = stepping_dance_env_cfg(play=play)
+  cfg.rewards["dance_steps"].func = dance_contact_tracking
+  cfg.rewards["dance_steps"].weight = 8.0
+  cfg.rewards["dance_rhythm"].weight = 2.0
+  cfg.events.pop("push_robot", None)
+  return cfg
+
+
+def floor_grounded_getup_env_cfg(play: bool = False):
+  """Recover from plane-aligned reset poses without a depenetration impulse."""
+  cfg = grounded_getup_env_cfg(play=play)
+  cfg.events["reset_base"] = EventTermCfg(
+    func=floor_clearance_reset,
+    mode="reset",
+    params={"asset_cfg": SceneEntityCfg("robot")},
+  )
+  cfg.rewards["getup_launch"].params["max_rise_speed"] = 0.7
+  cfg.rewards["getup_launch"].weight = -8.0
   return cfg

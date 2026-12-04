@@ -5,7 +5,6 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import torch
-
 from mjlab.entity import Entity
 from mjlab.managers.reward_manager import RewardTermCfg
 from mjlab.utils.lab_api.string import resolve_matching_names_values
@@ -106,7 +105,6 @@ def shank_vertical(
   knee bodies come from asset_cfg, ankle bodies from base_cfg.
   """
   asset: Entity = env.scene[asset_cfg.name]
-  knee_z = asset.data.body_link_pos_w[:, asset_cfg.body_ids, 2]
   knee_pos = asset.data.body_link_pos_w[:, asset_cfg.body_ids, :]
   ankle = env.scene[base_cfg.name]
   ankle_ids = base_cfg.body_ids
@@ -168,9 +166,9 @@ class dance_rhythm:
     _, _, phases = resolve_matching_names_values(
       data=cfg.params["phase"], list_of_strings=joint_names
     )
-    self.phase = torch.tensor(
-      phases, device=env.device, dtype=torch.float32
-    ).unsqueeze(0)
+    self.phase = torch.tensor(phases, device=env.device, dtype=torch.float32).unsqueeze(
+      0
+    )
 
   def reset(self, env_ids: torch.Tensor) -> None:
     pass
@@ -189,9 +187,89 @@ class dance_rhythm:
     asset: Entity = env.scene[asset_cfg.name]
     t = env.episode_length_buf * env.step_dt
     phase_t = 2.0 * torch.pi * t / period
-    target = self.default_joint_pos[:, asset_cfg.joint_ids] + self.amplitude * torch.sin(
-      phase_t.unsqueeze(1) + self.phase
-    )
+    target = self.default_joint_pos[
+      :, asset_cfg.joint_ids
+    ] + self.amplitude * torch.sin(phase_t.unsqueeze(1) + self.phase)
     current = asset.data.joint_pos[:, asset_cfg.joint_ids]
     error_squared = torch.square(current - target)
     return torch.exp(-torch.mean(error_squared / (std**2), dim=1))
+
+
+def feet_close(
+  env: ManagerBasedRlEnv,
+  asset_cfg,
+  base_cfg,
+  sigma: float = 0.3,
+  max_distance: float = 0.45,
+  min_pelvis_z: float = 0.6,
+) -> torch.Tensor:
+  """Reward feet at shoulder-ish width (HoST style_feet_distance analog)."""
+  asset: Entity = env.scene[asset_cfg.name]
+  feet = asset.data.body_link_pos_w[:, asset_cfg.body_ids, :]
+  d = (feet[:, 0, :2] - feet[:, 1, :2]).norm(dim=-1)
+  reward = torch.exp(-torch.square((d - max_distance) / sigma).clamp(min=0.0))
+  pelvis_z = env.scene[base_cfg.name].data.root_link_pos_w[:, 2]
+  return reward * (pelvis_z > min_pelvis_z).float()
+
+
+def arms_near_body(
+  env: ManagerBasedRlEnv,
+  asset_cfg,
+  std: float = 0.25,
+  min_pelvis_z: float = 0.6,
+) -> torch.Tensor:
+  """Reward shoulder/elbow joints near default once standing (no flared arms)."""
+  asset: Entity = env.scene[asset_cfg.name]
+  q = asset.data.joint_pos[:, asset_cfg.joint_ids]
+  default = asset.data.default_joint_pos[:, asset_cfg.joint_ids]
+  err = (q - default).abs().mean(dim=-1)
+  reward = torch.exp(-torch.square(err / std))
+  pelvis_z = asset.data.root_link_pos_w[:, 2]
+  return reward * (pelvis_z > min_pelvis_z).float()
+
+
+def dance_steps(
+  env: ManagerBasedRlEnv,
+  period: float,
+  height: float,
+) -> torch.Tensor:
+  """Alternate a lifted swing foot and a loaded stance foot to the rhythm."""
+  phase = dance_phase(env, period)[:, 0]
+  swing = torch.stack((phase, -phase), dim=-1).clamp_min(0.0)
+  swing = ((swing - 0.15) / 0.85).clamp(0.0, 1.0)
+  heights = env.scene["foot_height_scan"].data.heights
+  contact = env.scene["feet_ground_contact"].data.found > 0
+  clearance = torch.exp(-((heights - height * swing) / 0.035).square())
+  support = torch.where(contact, 1.0 - swing, swing)
+  return (0.5 * clearance + 0.5 * support).mean(dim=-1)
+
+
+def getup_launch_cost(
+  env: ManagerBasedRlEnv,
+  max_rise_speed: float,
+) -> torch.Tensor:
+  """Discourage ballistic pelvis motion and rising without floor support."""
+  robot = env.scene["robot"]
+  z = robot.data.root_link_pos_w[:, 2] - env.scene.env_origins[:, 2]
+  rise = robot.data.root_link_lin_vel_w[:, 2].clamp_min(0.0)
+  supported = (env.scene["getup_floor_contact"].data.found > 0).any(dim=-1)
+  airborne = (~supported) & (z > 0.28)
+  return (rise - max_rise_speed).clamp_min(0.0).square() + airborne.float()
+
+
+def dance_contact_tracking(
+  env: ManagerBasedRlEnv,
+  period: float,
+  height: float,
+) -> torch.Tensor:
+  """Pay for swing elevation only when the opposite foot supports the body."""
+  phase = dance_phase(env, period)[:, 0]
+  swing = torch.stack((phase, -phase), dim=-1).clamp_min(0.0)
+  swing = ((swing - 0.10) / 0.90).clamp(0.0, 1.0)
+  foot_height = env.scene["foot_height_scan"].data.heights
+  contact = env.scene["feet_ground_contact"].data.found > 0
+  clearance = ((foot_height - 0.005) / height).clamp(0.0, 1.0)
+  target_error = (clearance - swing).abs()
+  supported_lift = swing * clearance * contact.flip(dims=(-1,))
+  stance = (1.0 - swing) * contact * (1.0 - clearance)
+  return (1.2 * supported_lift + 0.4 * stance - 0.35 * target_error).mean(dim=-1)

@@ -1,0 +1,24 @@
+\subsection{同预算评估结果}
+表中的空缺表示对应训练尚未完成最终评估。前进和倒退的主指标为纵向速度 MAE，舞蹈和起身的主指标为验收成功率。
+\begin{center}\small
+\begin{tabular}{@{}llrrl@{}}\toprule
+任务 & 算法 & 回报 & 主指标 & 补充指标\\\midrule
+Walk & PPO & 89.98 & 0.161 m/s & 100.0\% full-length\\
+Walk & TD3 & - & - & -\\
+Walk & SAC & - & - & -\\
+Backward & PPO & 99.35 & 0.079 m/s & 100.0\% full-length\\
+Backward & TD3 & -0.05 & 1.103 m/s & 0.0\% full-length\\
+Backward & SAC & - & - & -\\
+Stepping dance & PPO & - & - & -\\
+Stepping dance & TD3 & - & - & -\\
+Stepping dance & SAC & - & - & -\\
+Ground-supported get-up & PPO & - & - & -\\
+Ground-supported get-up & TD3 & - & - & -\\
+Ground-supported get-up & SAC & - & - & -\\
+\bottomrule\end{tabular}\end{center}
+\clearpage
+\begin{center}
+\includegraphics[height=0.81\textheight,width=\linewidth,keepaspectratio]{figures/algo_benchmark.pdf}
+\par\small 各检查点的独立评估回报和任务指标。
+\end{center}
+\clearpage

@@ -4,9 +4,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import mujoco
+import numpy as np
 import torch
-
 from mjlab.entity import Entity
+from mjlab.managers.event_manager import EventTermCfg
 from mjlab.managers.scene_entity_config import SceneEntityCfg
 
 if TYPE_CHECKING:
@@ -58,3 +60,53 @@ def pull_up_force(
   forces[:, :, 2] = (force_mag * needs_help.float()).unsqueeze(-1)
   torques = torch.zeros_like(forces)
   asset.write_external_wrench_to_sim(forces, torques, body_ids=body_ids)
+
+
+class floor_clearance_reset:
+  """Place the fallen robot just above the plane using precomputed contacts."""
+
+  def __init__(self, cfg: EventTermCfg, env: ManagerBasedRlEnv):
+    robot: Entity = env.scene[cfg.params["asset_cfg"].name]
+    model = env.sim.mj_model
+    data = mujoco.MjData(model)
+    root = robot.indexing.free_joint_q_adr.cpu().numpy()
+    joints = robot.indexing.joint_q_adr.cpu().numpy()
+    assert robot.data.default_joint_pos is not None
+    data.qpos[joints] = robot.data.default_joint_pos[0].cpu().numpy()
+
+    robot_geoms = set(robot.indexing.geom_ids.cpu().tolist())
+    ground_geoms = set(np.flatnonzero(model.geom_type == mujoco.mjtGeom.mjGEOM_PLANE))
+    rng = np.random.default_rng(42)
+    poses = []
+    directions = ((0, np.pi / 2), (0, -np.pi / 2), (np.pi / 2, 0), (-np.pi / 2, 0))
+    for roll, pitch in directions:
+      for _ in range(16):
+        quat = np.empty(4)
+        euler = np.array([roll, pitch, 0.0]) + rng.uniform(
+          [-0.12, -0.12, -np.pi], [0.12, 0.12, np.pi]
+        )
+        mujoco.mju_euler2Quat(quat, euler, "xyz")
+        data.qpos[root[:3]] = 0.0
+        data.qpos[root[3:]] = quat
+        mujoco.mj_forward(model, data)
+        distances = [
+          contact.dist
+          for contact in data.contact
+          if (contact.geom1 in ground_geoms and contact.geom2 in robot_geoms)
+          or (contact.geom2 in ground_geoms and contact.geom1 in robot_geoms)
+        ]
+        if not distances:
+          raise RuntimeError("No floor contact found for the fallen pose template")
+        poses.append([max(0.0, -min(distances)) + 0.003, *quat])
+    self.poses = torch.tensor(poses, dtype=torch.float32, device=env.device)
+
+  def __call__(self, env: ManagerBasedRlEnv, env_ids: torch.Tensor, asset_cfg) -> None:
+    robot = env.scene[asset_cfg.name]
+    indices = torch.randint(len(self.poses), (len(env_ids),), device=env.device)
+    poses = self.poses[indices]
+    root_state = torch.zeros((len(env_ids), 13), device=env.device)
+    root_state[:, :3] = env.scene.env_origins[env_ids]
+    root_state[:, :2] += torch.rand((len(env_ids), 2), device=env.device) - 0.5
+    root_state[:, 2] += poses[:, 0]
+    root_state[:, 3:7] = poses[:, 1:]
+    robot.write_root_state_to_sim(root_state, env_ids=env_ids)

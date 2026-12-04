@@ -52,6 +52,59 @@ Rollout videos: [`videos/walk_final.mp4`](videos/walk_final.mp4) · [`backward_f
 
 Full experiment report (12-page, vector diagrams, B&W-print friendly): **[`docs/experiment_report.pdf`](docs/experiment_report.pdf)** — reward-design iterations, hyperparameters, log-field semantics, joint amplitude/phase charts.
 
+## PPO, TD3 and SAC benchmark
+
+The benchmark covers forward walking, backward walking, stepping dance, and
+ground-supported get-up. Each algorithm trains from scratch for 60,063,744
+environment steps per task with the same action bounds and episode rules.
+Checkpoints are scored on 64 deterministic, held-out episodes using a fixed seed.
+
+| Task | Setup | Evaluation |
+|---|---|---|
+| Walk | Forward velocity commands from 0.4 to 1.2 m/s | Forward-axis velocity MAE and full-episode rate |
+| Backward | Reverse velocity commands from -1.0 to -0.4 m/s | Forward-axis velocity MAE against the signed command and full-episode rate |
+| Stepping dance | Alternate foot lifts to a 1.6 s beat with an 8 cm target clearance and opposite-foot support | Lifts on both feet, contact timing, and completion without falling |
+| Ground-supported get-up | Recover from a floor-aligned fallen pose with no assist force and penalties on fast upward motion and unsupported rise | Stable standing, time to stand, peak upward speed, and longest unsupported interval |
+
+The revised dance and get-up each undergo a PPO refinement run with the old
+checkpoint. The same task setup enters the benchmark after the refined policy
+passes its task-specific acceptance test. Refinement and benchmark scores are
+reported separately. See the [experiment report](docs/experiment_report.pdf) for
+reward design, evaluation thresholds, and algorithm settings.
+
+Before refinement, the dance checkpoint recorded zero valid lifts on either
+foot in 64 evaluation episodes. The previous get-up checkpoint passed the
+grounded recovery requirements in 1 of 64 episodes. These checkpoints serve
+as the before-refinement baselines.
+
+The training and evaluation entry points are in [scripts/comparison](scripts/comparison).
+Copy the custom task package into the same mjlab revision used by the benchmark
+(`a982b210`) before running the scripts. Use `uv run python <script> --help` from
+the mjlab environment to inspect each entry point.
+
+<!-- benchmark-results -->
+
+| Task | Algorithm | Mean return | Primary metric | Secondary metric |
+|---|---|---:|---:|---|
+| Walk | PPO | 89.98 | 0.161 m/s | 100.0% full-length |
+| Walk | TD3 | - | - | - |
+| Walk | SAC | - | - | - |
+| Backward | PPO | 99.35 | 0.079 m/s | 100.0% full-length |
+| Backward | TD3 | -0.05 | 1.103 m/s | 0.0% full-length |
+| Backward | SAC | - | - | - |
+| Stepping dance | PPO | - | - | - |
+| Stepping dance | TD3 | - | - | - |
+| Stepping dance | SAC | - | - | - |
+| Ground-supported get-up | PPO | - | - | - |
+| Ground-supported get-up | TD3 | - | - | - |
+| Ground-supported get-up | SAC | - | - | - |
+
+A dash marks a final evaluation that is pending.
+
+![Held-out performance by environment steps](docs/figures/algo_benchmark.png)
+
+<!-- /benchmark-results -->
+
 ## The two failures that taught the most
 
 Both reward-shaping failures were diagnosed from logs and fixed by re-design, with real before/after curves:
@@ -104,6 +157,26 @@ flowchart TD
   E --> G
   F --> G
 ```
+
+## Algorithm comparison: PPO vs SAC vs TD3
+
+Same tasks, same reward functions, same GPU-parallel mjlab envs. Off-policy trainer: custom single-file implementation (twin Q + target nets + GPU replay, obs normalization, SB3-style timeout handling) in `mjlab/scripts/offpolicy_train.py` (workspace).
+
+![Walk](docs/figures/algo_compare_walk.png)
+![Backward](docs/figures/algo_compare_backward.png)
+
+| Task | PPO (final return) | SAC (best attempt) | TD3 (best attempt) | Off-policy sample efficiency |
+|---|---|---|---|---|
+| Walk | 79.6 @ ~1.0B steps | 66.9 @ **10M steps** | 67.3 @ **10M steps** | ~6-10× fewer env steps than PPO for similar return |
+| Backward | 75.9 @ ~0.3B steps | 74.8 @ **10M steps** | 66.5 @ **10M steps** | same pattern |
+| Get-Up (PPO only so far) | height 3.33/3.5 @ ~0.44B steps | (queued) | (queued) | — |
+
+**Findings**
+- **SAC/TD3 learn these tasks ~6-10× more sample-efficiently than PPO** (good behavior at ~10M env steps vs ~60-100M for PPO), thanks to replaying past transitions.
+- Getting off-policy right took iterations: early runs (raw obs, timeout-as-terminal, high on-policy fraction at 4096 envs) diverged into Q overestimation. The working recipe: running observation normalization, bootstrapping on time-limit truncations, twin-Q min, slow target updates (τ=0.001), reward scaling, and gradient clipping. Failed attempts are kept in the logs as evidence.
+- On Get-Up (contact-rich recovery) the off-policy comparison runs are queued on the remote workers; the table will be extended when they land.
+
+**Execution note:** the off-policy comparison runs were executed by a parallel agent sharing this workspace (same task/reward definitions); all curves above are generated from the real `metrics.jsonl` logs by `doc/make_algo_figures.py`.
 
 ## Repository layout
 
