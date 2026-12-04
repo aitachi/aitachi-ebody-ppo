@@ -290,3 +290,50 @@ Dance choreography: `q_ref_j = q_def_j + A_j·sin(2πt/1.6s + φ_j)` with left/r
 - Get-Up v3 reward/force design is a port of [HoST](https://github.com/Sage-PhysicalAI/HoST) ("Learning Humanoid Standing-up Control across Diverse Postures", RSS 2025 Best Systems Paper Finalist); see also [HumanUP](https://github.com/RunpeiDong/HumanUP) and HiFAR for staged get-up curricula.
 - Training stack: [rsl-rl](https://github.com/leggedrobotics/rsl_rl), MuJoCo & mujoco-warp by Google DeepMind.
 - Custom tasks, scripts, report and figures produced in this project; checkpoints/videos are reproducible via the recorded configs in `logs/params/`.
+
+## Video comparison gallery
+
+Each animation links to its source MP4. Short clips play in full. Longer recordings show about 10 seconds.
+
+### Accepted policies
+
+| Task | PPO | TD3 | SAC |
+|---|---|---|---|
+| Forward walk | [<img src="videos/algorithm_comparison/ppo_walk.gif" width="215" alt="ppo walk">](videos/algorithm_comparison/ppo_walk.mp4) | [<img src="videos/algorithm_comparison/td3_walk.gif" width="215" alt="td3 walk">](videos/algorithm_comparison/td3_walk.mp4) | [<img src="videos/algorithm_comparison/sac_walk.gif" width="215" alt="sac walk">](videos/algorithm_comparison/sac_walk.mp4) |
+| Backward walk | [<img src="videos/algorithm_comparison/ppo_backward.gif" width="215" alt="ppo backward">](videos/algorithm_comparison/ppo_backward.mp4) | [<img src="videos/algorithm_comparison/td3_backward.gif" width="215" alt="td3 backward">](videos/algorithm_comparison/td3_backward.mp4) | [<img src="videos/algorithm_comparison/sac_backward.gif" width="215" alt="sac backward">](videos/algorithm_comparison/sac_backward.mp4) |
+| Stepping dance | [<img src="videos/algorithm_comparison/stepping_dance.gif" width="215" alt="ppo dance">](videos/algorithm_comparison/ppo_dance.mp4) | [<img src="videos/algorithm_comparison/td3_dance.gif" width="215" alt="td3 dance">](videos/algorithm_comparison/td3_dance.mp4) | [<img src="videos/algorithm_comparison/sac_dance.gif" width="215" alt="sac dance">](videos/algorithm_comparison/sac_dance.mp4) |
+| Ground-supported get-up | [<img src="videos/algorithm_comparison/ppo_getup.gif" width="215" alt="ppo getup">](videos/algorithm_comparison/ppo_getup.mp4) | [<img src="videos/algorithm_comparison/td3_getup.gif" width="215" alt="td3 getup">](videos/algorithm_comparison/td3_getup.mp4) | [<img src="videos/algorithm_comparison/sac_getup.gif" width="215" alt="sac getup">](videos/algorithm_comparison/sac_getup.mp4) |
+
+### PPO refinement
+
+| Stepping dance | Ground-supported get-up |
+|---|---|
+| [<img src="videos/algorithm_comparison/refine_dance.gif" width="215" alt="refine dance">](videos/algorithm_comparison/refine_dance.mp4) | [<img src="videos/algorithm_comparison/refine_getup.gif" width="215" alt="refine getup">](videos/algorithm_comparison/refine_getup.mp4) |
+
+### Failed attempts
+
+The first four rows show the fixed-budget policies that missed acceptance. The last row shows unsuccessful first retries.
+
+| Task | PPO | TD3 | SAC |
+|---|---|---|---|
+| Forward walk | — | [<img src="videos/algorithm_comparison/failed/td3_walk.gif" width="215" alt="td3 walk">](videos/algorithm_comparison/failed/td3_walk.mp4) | [<img src="videos/algorithm_comparison/failed/sac_walk.gif" width="215" alt="sac walk">](videos/algorithm_comparison/failed/sac_walk.mp4) |
+| Backward walk | — | [<img src="videos/algorithm_comparison/failed/td3_backward.gif" width="215" alt="td3 backward">](videos/algorithm_comparison/failed/td3_backward.mp4) | [<img src="videos/algorithm_comparison/failed/sac_backward.gif" width="215" alt="sac backward">](videos/algorithm_comparison/failed/sac_backward.mp4) |
+| Stepping dance | — | [<img src="videos/algorithm_comparison/failed/td3_dance.gif" width="215" alt="td3 dance">](videos/algorithm_comparison/failed/td3_dance.mp4) | [<img src="videos/algorithm_comparison/failed/sac_dance.gif" width="215" alt="sac dance">](videos/algorithm_comparison/failed/sac_dance.mp4) |
+| Ground-supported get-up | [<img src="videos/algorithm_comparison/failed/ppo_getup.gif" width="215" alt="ppo getup">](videos/algorithm_comparison/failed/ppo_getup.mp4) | [<img src="videos/algorithm_comparison/failed/td3_getup.gif" width="215" alt="td3 getup">](videos/algorithm_comparison/failed/td3_getup.mp4) | [<img src="videos/algorithm_comparison/failed/sac_getup.gif" width="215" alt="sac getup">](videos/algorithm_comparison/failed/sac_getup.mp4) |
+| First retry | Get-up<br>[<img src="videos/algorithm_comparison/failed/ppo_getup_attempt_1.gif" width="215" alt="ppo getup attempt 1">](videos/algorithm_comparison/failed/ppo_getup_attempt_1.mp4) | — | Walk<br>[<img src="videos/algorithm_comparison/failed/sac_walk_attempt_1.gif" width="215" alt="sac walk attempt 1">](videos/algorithm_comparison/failed/sac_walk_attempt_1.mp4) |
+
+### Earlier PPO simulations
+
+| Forward walk | Backward walk | Dance |
+|---|---|---|
+| [<img src="videos/walk_final.gif" width="215" alt="walk final">](videos/walk_final.mp4) | [<img src="videos/backward_final.gif" width="215" alt="backward final">](videos/backward_final.mp4) | [<img src="videos/dance_final.gif" width="215" alt="dance final">](videos/dance_final.mp4) |
+
+| Running | Fall recovery |
+|---|---|
+| [<img src="videos/archive_previews/run_final.gif" width="215" alt="run final">](videos/run_final.mp4) | [<img src="videos/archive_previews/getup_final.gif" width="215" alt="getup final">](videos/getup_final.mp4) |
+
+### Real robot recordings
+
+| Recording 1 | Recording 2 |
+|---|---|
+| [<img src="videos/real_robot_demo_01.gif" width="215" alt="real robot demo 01">](videos/real_robot_demo_01.mp4) | [<img src="videos/real_robot_demo_02.gif" width="215" alt="real robot demo 02">](videos/real_robot_demo_02.mp4) |
