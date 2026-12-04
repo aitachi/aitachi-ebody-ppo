@@ -1,0 +1,273 @@
+"""Environment configurations for the custom desktop tasks.
+
+All three tasks build on the official Unitree G1 flat-terrain velocity task:
+- walk: forward-only velocity commands
+- backward: negative (reverse) velocity commands
+- dance: zero commands plus a sinusoidal choreography reward
+"""
+
+import math
+
+from mjlab.managers.curriculum_manager import CurriculumTermCfg
+from mjlab.managers.observation_manager import ObservationTermCfg
+from mjlab.managers.reward_manager import RewardTermCfg
+from mjlab.managers.scene_entity_config import SceneEntityCfg
+from mjlab.tasks.custom.mdp import (
+  dance_phase,
+  dance_rhythm,
+  pelvis_height,
+  pelvis_height_obs,
+)
+from mjlab.tasks.velocity import mdp
+from mjlab.tasks.velocity.config.g1.env_cfgs import unitree_g1_flat_env_cfg
+from mjlab.tasks.velocity.mdp import UniformVelocityCommandCfg
+
+
+def walk_env_cfg(play: bool = False):
+  """Forward walking: velocity commands sampled in [0.4, 1.2] m/s."""
+  cfg = unitree_g1_flat_env_cfg(play=play)
+
+  cfg.events["foot_friction"].params["ranges"] = (0.9, 1.4)
+
+  twist = cfg.commands["twist"]
+  assert isinstance(twist, UniformVelocityCommandCfg)
+  twist.ranges.lin_vel_x = (0.4, 1.2)
+  twist.ranges.lin_vel_y = (-0.2, 0.2)
+  twist.ranges.ang_vel_z = (-0.3, 0.3)
+  twist.rel_standing_envs = 0.05
+
+  cfg.curriculum = {}
+  return cfg
+
+
+def backward_env_cfg(play: bool = False):
+  """Backward walking: velocity commands sampled in [-1.0, -0.4] m/s."""
+  cfg = unitree_g1_flat_env_cfg(play=play)
+
+  cfg.events["foot_friction"].params["ranges"] = (0.9, 1.4)
+
+  twist = cfg.commands["twist"]
+  assert isinstance(twist, UniformVelocityCommandCfg)
+  twist.ranges.lin_vel_x = (-1.0, -0.4)
+  twist.ranges.lin_vel_y = (-0.2, 0.2)
+  twist.ranges.ang_vel_z = (-0.3, 0.3)
+  twist.heading_command = False
+  twist.ranges.heading = None
+  twist.rel_standing_envs = 0.05
+  twist.rel_heading_envs = 0.0
+  twist.rel_forward_envs = 0.0
+
+  cfg.curriculum = {}
+  return cfg
+
+
+def run_env_cfg(play: bool = False):
+  """Running: velocity curriculum from walking to running speeds."""
+  cfg = unitree_g1_flat_env_cfg(play=play)
+
+  cfg.events["foot_friction"].params["ranges"] = (0.9, 1.4)
+
+  twist = cfg.commands["twist"]
+  assert isinstance(twist, UniformVelocityCommandCfg)
+  twist.ranges.lin_vel_x = (0.8, 1.5)
+  twist.ranges.lin_vel_y = (-0.2, 0.2)
+  twist.ranges.ang_vel_z = (-0.5, 0.5)
+  twist.rel_standing_envs = 0.02
+
+  # Wider tracking kernel so the gradient reaches at large errors.
+  cfg.rewards["track_linear_velocity"].params["std"] = math.sqrt(1.0)
+
+  # Velocity curriculum: walk -> jog -> run (steps are env steps; 1 iteration
+  # with 4096 envs is 98304 steps).
+  cfg.curriculum["command_vel"] = CurriculumTermCfg(
+    func=mdp.commands_vel,
+    params={
+      "command_name": "twist",
+      "velocity_stages": [
+        {"step": 0, "lin_vel_x": (0.8, 1.5), "ang_vel_z": (-0.5, 0.5)},
+        {"step": 300 * 98304, "lin_vel_x": (1.2, 2.0)},
+        {"step": 900 * 98304, "lin_vel_x": (1.5, 2.5)},
+      ],
+    },
+  )
+  return cfg
+
+
+def getup_env_cfg(play: bool = False):
+  """Fall recovery: spawn lying on the ground, must stand up and stay up.
+
+  Root-state reset offsets are relative to the default standing pose
+  (pelvis z=0.793), so z offset -0.65..-0.50 places the pelvis near the
+  floor and random roll/pitch deltas knock the robot over.
+  """
+  cfg = unitree_g1_flat_env_cfg(play=play)
+
+  cfg.events["foot_friction"].params["ranges"] = (0.9, 1.4)
+
+  # Spawn fallen: pelvis near the ground, random orientation.
+  cfg.events["reset_base"].params["pose_range"] = {
+    "x": (-0.5, 0.5),
+    "y": (-0.5, 0.5),
+    "z": (-0.65, -0.50),
+    "roll": (-math.pi, math.pi),
+    "pitch": (-math.pi / 2, math.pi / 2),
+    "yaw": (-math.pi, math.pi),
+  }
+  cfg.events["reset_base"].params["velocity_range"] = {}
+
+  # No pushes while learning to get up.
+  cfg.events.pop("push_robot", None)
+
+  # Stand-in-place commands.
+  twist = cfg.commands["twist"]
+  assert isinstance(twist, UniformVelocityCommandCfg)
+  twist.ranges.lin_vel_x = (0.0, 0.0)
+  twist.ranges.lin_vel_y = (0.0, 0.0)
+  twist.ranges.ang_vel_z = (0.0, 0.0)
+  twist.heading_command = False
+  twist.ranges.heading = None
+  twist.rel_standing_envs = 1.0
+  twist.rel_heading_envs = 0.0
+  twist.rel_forward_envs = 0.0
+
+  # Termination: episodes only end by timeout (robot starts fallen).
+  cfg.terminations.pop("fell_over", None)
+
+  # Get-up rewards: dense pelvis height + upright + standing pose.
+  cfg.rewards["getup_height"] = RewardTermCfg(
+    func=pelvis_height,
+    weight=3.0,
+    params={
+      "asset_cfg": SceneEntityCfg("robot"),
+      "target_height": 0.75,
+      "std": 0.15,
+    },
+  )
+  cfg.rewards["upright"].weight = 2.0
+  cfg.rewards["pose"].weight = 1.5
+  cfg.rewards["track_linear_velocity"].weight = 0.5
+  cfg.rewards["track_angular_velocity"].weight = 0.5
+
+  # Height observation so the policy knows how high the pelvis is.
+  height_obs = ObservationTermCfg(
+    func=pelvis_height_obs,
+    params={"asset_cfg": SceneEntityCfg("robot"), "scale": 0.8},
+  )
+  cfg.observations["actor"].terms["pelvis_height"] = height_obs
+  cfg.observations["critic"].terms["pelvis_height"] = height_obs
+
+  cfg.curriculum = {}
+  return cfg
+
+
+DANCE_AMPLITUDE = {
+  # Alternating arm swing.
+  "left_shoulder_pitch_joint": 0.6,
+  "right_shoulder_pitch_joint": 0.6,
+  "left_elbow_joint": 0.35,
+  "right_elbow_joint": 0.35,
+  "left_shoulder_roll_joint": 0.25,
+  "right_shoulder_roll_joint": 0.25,
+  "left_shoulder_yaw_joint": 0.2,
+  "right_shoulder_yaw_joint": 0.2,
+  "left_wrist_roll_joint": 0.25,
+  "right_wrist_roll_joint": 0.25,
+  "left_wrist_pitch_joint": 0.2,
+  "right_wrist_pitch_joint": 0.2,
+  "left_wrist_yaw_joint": 0.2,
+  "right_wrist_yaw_joint": 0.2,
+  # Waist twist and sway.
+  "waist_yaw_joint": 0.3,
+  "waist_roll_joint": 0.1,
+  "waist_pitch_joint": 0.1,
+  # Subtle weight shifts; ankles stay quiet for balance.
+  "left_hip_pitch_joint": 0.1,
+  "right_hip_pitch_joint": 0.1,
+  "left_hip_roll_joint": 0.05,
+  "right_hip_roll_joint": 0.05,
+  "left_hip_yaw_joint": 0.05,
+  "right_hip_yaw_joint": 0.05,
+  "left_knee_joint": 0.15,
+  "right_knee_joint": 0.15,
+  "left_ankle_pitch_joint": 0.0,
+  "right_ankle_pitch_joint": 0.0,
+  "left_ankle_roll_joint": 0.0,
+  "right_ankle_roll_joint": 0.0,
+}
+
+DANCE_PHASE = {
+  "left_shoulder_pitch_joint": 0.0,
+  "right_shoulder_pitch_joint": math.pi,
+  "left_elbow_joint": math.pi / 4,
+  "right_elbow_joint": math.pi + math.pi / 4,
+  "left_shoulder_roll_joint": math.pi / 2,
+  "right_shoulder_roll_joint": -math.pi / 2,
+  "left_shoulder_yaw_joint": 0.0,
+  "right_shoulder_yaw_joint": math.pi,
+  "left_wrist_roll_joint": 0.0,
+  "right_wrist_roll_joint": math.pi,
+  "left_wrist_pitch_joint": math.pi / 3,
+  "right_wrist_pitch_joint": math.pi + math.pi / 3,
+  "left_wrist_yaw_joint": 2 * math.pi / 3,
+  "right_wrist_yaw_joint": math.pi + 2 * math.pi / 3,
+  "waist_yaw_joint": math.pi / 2,
+  "waist_roll_joint": 0.0,
+  "waist_pitch_joint": math.pi,
+  "left_hip_pitch_joint": math.pi / 2,
+  "right_hip_pitch_joint": 3 * math.pi / 2,
+  "left_hip_roll_joint": 0.0,
+  "right_hip_roll_joint": math.pi,
+  "left_hip_yaw_joint": math.pi / 4,
+  "right_hip_yaw_joint": math.pi + math.pi / 4,
+  "left_knee_joint": math.pi / 2,
+  "right_knee_joint": 3 * math.pi / 2,
+  "left_ankle_pitch_joint": 0.0,
+  "right_ankle_pitch_joint": 0.0,
+  "left_ankle_roll_joint": 0.0,
+  "right_ankle_roll_joint": 0.0,
+}
+
+DANCE_PERIOD_S = 1.6
+
+
+def dance_env_cfg(play: bool = False):
+  """Dancing: stand in place while tracking a sinusoidal choreography."""
+  cfg = unitree_g1_flat_env_cfg(play=play)
+
+  cfg.events["foot_friction"].params["ranges"] = (0.9, 1.4)
+
+  twist = cfg.commands["twist"]
+  assert isinstance(twist, UniformVelocityCommandCfg)
+  twist.ranges.lin_vel_x = (0.0, 0.0)
+  twist.ranges.lin_vel_y = (0.0, 0.0)
+  twist.ranges.ang_vel_z = (0.0, 0.0)
+  twist.heading_command = False
+  twist.ranges.heading = None
+  twist.rel_standing_envs = 1.0
+  twist.rel_heading_envs = 0.0
+  twist.rel_forward_envs = 0.0
+
+  # Phase clock so the policy can anticipate the rhythm.
+  phase_term = ObservationTermCfg(
+    func=dance_phase,
+    params={"period": DANCE_PERIOD_S},
+  )
+  cfg.observations["actor"].terms["dance_phase"] = phase_term
+  cfg.observations["critic"].terms["dance_phase"] = phase_term
+
+  # Replace the nominal-pose posture reward with the choreography reward.
+  del cfg.rewards["pose"]
+  cfg.rewards["dance_rhythm"] = RewardTermCfg(
+    func=dance_rhythm,
+    weight=4.0,
+    params={
+      "asset_cfg": SceneEntityCfg("robot", joint_names=(".*",)),
+      "amplitude": DANCE_AMPLITUDE,
+      "phase": DANCE_PHASE,
+      "std": 0.35,
+      "period": DANCE_PERIOD_S,
+    },
+  )
+
+  cfg.curriculum = {}
+  return cfg

@@ -1,0 +1,724 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[margin=1.5cm,headheight=14pt]{geometry}
+\usepackage{fontspec}
+\usepackage{xeCJK}
+\setCJKmainfont{Noto Sans CJK SC}[BoldFont={Noto Sans CJK SC Bold}]
+\setCJKsansfont{Noto Sans CJK SC}[BoldFont={Noto Sans CJK SC Bold}]
+\setCJKmonofont{Noto Sans CJK SC}[BoldFont={Noto Sans CJK SC Bold}]
+\usepackage{amsmath,amssymb}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,calc}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepackage{booktabs,longtable,tabularx,array,multirow}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage[compact]{titlesec}
+\usepackage[hidelinks]{hyperref}
+
+% ---------- 灰度配色(黑白打印友好) ----------
+\definecolor{mjblue}{gray}{0.15}
+\definecolor{mjgreen}{gray}{0.45}
+\definecolor{mjred}{gray}{0.30}
+\definecolor{mjgray}{gray}{0.40}
+\definecolor{mjorange}{gray}{0.60}
+\definecolor{mjlight}{gray}{0.94}
+\definecolor{mjwarn}{gray}{0.90}
+\definecolor{mjok}{gray}{0.96}
+\color{black}
+
+% ---------- 紧凑版式 ----------
+\setlength{\parindent}{0em}
+\setlength{\parskip}{3pt}
+\renewcommand{\arraystretch}{0.95}
+\setlength{\tabcolsep}{4pt}
+\setlength{\intextsep}{7pt}
+\setlength{\textfloatsep}{9pt}
+\titleformat*{\section}{\large\bfseries}
+\titleformat*{\subsection}{\normalsize\bfseries}
+\titlespacing*{\section}{0pt}{8pt}{3pt}
+\titlespacing*{\subsection}{0pt}{6pt}{2pt}
+\setlist{itemsep=0pt,topsep=2pt,parsep=0pt}
+\pgfplotsset{every axis/.append style={
+  line width=0.9pt, tick label style={font=\tiny}, label style={font=\scriptsize},
+  grid=major, grid style={black!15}}}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\scriptsize mjlab G1 人形机器人 PPO 训练全解析(黑白打印版)}
+\fancyhead[R]{\scriptsize\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\lstset{
+  basicstyle=\ttfamily\tiny,
+  keywordstyle=\bfseries,
+  commentstyle=\itshape,
+  breaklines=true, frame=single, framerule=0.3pt,
+  backgroundcolor=\color{black!4},
+  numbers=left, numberstyle=\tiny, xleftmargin=2em,
+}
+
+\newcommand{\dat}[1]{\texttt{\scriptsize #1}}
+
+\begin{document}
+\begin{titlepage}
+\centering
+\vspace*{1.0cm}
+{\Large\bfseries mjlab + Unitree G1 人形机器人 PPO 强化学习训练全解析}\\[6pt]
+{\small 走路 $\cdot$ 倒退 $\cdot$ 跳舞 $\cdot$ 跑步 $\cdot$ 摔倒站起\quad|\quad 奖励设计迭代 $\cdot$ 参数 $\cdot$ 日志 $\cdot$ 知识图谱}\\[4pt]
+{\scriptsize 2026-12-04\quad NVIDIA RTX 3090 (24GB)\quad mjlab v1.6.0 (MuJoCo-warp)\quad 本版已适配黑白打印}\\[14pt]
+\begin{tikzpicture}[node distance=0.7cm]
+\node[draw=black!80, fill=black!6, rounded corners=5pt, minimum width=3.0cm, minimum height=0.8cm, align=center] (walk) {\textbf{走路}\\10.2亿步 · 稳定行走};
+\node[draw=black!80, fill=black!6, rounded corners=5pt, minimum width=3.0cm, minimum height=0.8cm, align=center, right=0.4cm of walk] (back) {\textbf{倒退}\\2.9亿步 · 直立倒退};
+\node[draw=black!80, fill=black!6, rounded corners=5pt, minimum width=3.0cm, minimum height=0.8cm, align=center, right=0.4cm of back] (dance) {\textbf{跳舞}\\2.9亿步 · 编舞95\%};
+\node[draw=black!80, fill=black!6, rounded corners=5pt, minimum width=3.0cm, minimum height=0.8cm, align=center, right=0.4cm of dance] (run) {\textbf{跑步}\\4.4亿步 · 2m/s};
+\node[draw=black!80, fill=black!6, rounded corners=5pt, minimum width=3.0cm, minimum height=0.8cm, align=center, right=0.4cm of run] (getup) {\textbf{摔倒站起}\\2.9亿步 · 躺地起身};
+\end{tikzpicture}\\[10pt]
+{\scriptsize 全部任务通过\textbf{指标门禁 + 逐帧视觉}双重验证;全部曲线提取自真实训练日志 \dat{logs/train\_long.log}(77{,}000+ 迭代)。}\\[8pt]
+\tableofcontents
+\end{titlepage}
+
+%=========================================================
+\section{项目总览}
+%=========================================================
+
+\subsection{目标与成果}
+本项目在 \dat{mjlab}(Isaac Lab 风格 Manager-Based API + \textbf{MuJoCo-warp} GPU 并行仿真内核)上,用 \textbf{PPO} 从零训练 Unitree G1(29 自由度、1.32m 高人形机器人)的五个运动技能。初始需求为``走路/倒退/跳舞各 30000 步''——实测证明 30000 环境步在 3090 上仅需约 2 秒,策略尚未脱离随机动作(平均 1.2 秒即摔倒),因此按需求方确认改为``保证行为正常''导向,按需扩展训练量,并追加``摔倒强制站起''与``跑步''两个任务。全部五个策略最终通过自动指标门禁与 8 秒回放视频逐帧视觉判读双重验证。
+
+\begin{table}[h]\centering\footnotesize
+\caption{五任务最终成果总表(全部验证通过)}
+\begin{tabular}{@{}llrrrl@{}}
+\toprule
+任务 & 任务 ID & 迭代 & 环境步 & 回报 & 视频验证结论 \\
+\midrule
+走路 & Custom-Walk-Flat-Unitree-G1 & 10200 & $\approx$10.0亿 & 79.6 & 8s 稳定行走,手臂摆动,跟随指令箭头 \\
+倒退 & Custom-Backward-Flat-Unitree-G1 & 3000 & $\approx$2.9亿 & 75.9 & 直立倒退,双腿后交替,躯干自然后仰 \\
+跳舞 & Custom-Dance-Flat-Unitree-G1 & 3000 & $\approx$2.9亿 & 154.9 & 原地抬臂摆动+扭腰,编舞跟踪95\% \\
+跑步 & Custom-Run-Flat-Unitree-G1 & 4500 & $\approx$4.4亿 & 92.5 & 前倾大步幅奔跑,速度误差0.23m/s \\
+站起 & Custom-Getup-Flat-Unitree-G1 & 3000 & $\approx$2.9亿 & 69.5 & 躺地出生$\to$8s内起身直立 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{关键时间线}
+\begin{table}[h]\centering\footnotesize
+\caption{项目时间线(2026-12-03 $\sim$ 12-04,全程无人值守由 45 分钟定时巡检自动运维)}
+\begin{tabular}{@{}rll@{}}
+\toprule
+时刻 & 事件 & 结果/数字 \\
+\midrule
+21:53 & 环境检查、克隆 mjlab、\dat{uv sync} 安装(torch CUDA) & RTX 3090, GPU 仿真就绪 \\
+22:04 & 三任务各 30000 步流程验证 & 回报 $-7$、回合 58 步 $\Rightarrow$ 必摔(训练量不足) \\
+22:11 & 走路长训练启动(4096 并行环境) & 吞吐 1.9万$\to$13.9万步/s,回报 $-7\to78$ \\
+22:23 & 摩擦系数改为 0.9$\sim$1.4,断点续训重启 & 三任务配置同步修改并验证生效 \\
+00:15 & 队列2: 倒退$\to$跳舞$\to$跑步$\to$站起 & 倒退/跳舞一次通过 \\
+01:27 & 诊断: 跑步陷入``原地站立''局部最优 & 实际速度误差 1.95 m/s \\
+02:07 & 诊断: 站起奖励梯度消失(躺地$\approx$0) & 高度奖励 0.009 \\
+02:07 & 修复: 跑步速度课程+核放宽;站起稠密奖励+高度观测 & 队列3 重训 \\
+03:24 & 五任务训练全部完成 & 跑步误差 0.23m/s,站起奖励 1.55 \\
+03:25--05:05 & 最终视频渲染 + 逐帧视觉验证 & 5 个 \dat{*\_final.mp4} 全部通过 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+%=========================================================
+\section{系统架构与 GPU 加速}
+%=========================================================
+
+\textbf{Manager-Based 设计}的含义:环境不再是黑盒``step 函数'',而是由场景(实体/传感器/地形)加一组各司其职的管理器拼装而成——命令管理器产生任务指令,事件管理器在启动/重置/定时三个时机注入域随机化,奖励管理器求和 18 项带权奖励,终止管理器判定回合结束。这种解耦让``改一个奖励项''只需修改配置字典中的一行权重,而无需触碰任何环境代码;本项目的五次奖励迭代全部以配置修改完成。
+
+\begin{figure}[h]\centering
+\begin{tikzpicture}[
+  font=\tiny,
+  box/.style={draw=black!80, rounded corners=3pt, minimum height=0.66cm, align=center, fill=white},
+  mgr/.style={box, fill=black!6},
+  sim/.style={box, fill=black!10, line width=0.8pt},
+  rl/.style={box, fill=black!4, line width=0.8pt},
+  arr/.style={-{Stealth[length=1.8mm]}, black!70, thick},
+  dataarr/.style={-{Stealth[length=1.8mm]}, black!70, thick, dashed}]
+\node[sim, minimum width=3.2cm] (mjwarp) {\textbf{MuJoCo-Warp GPU 仿真}\\4096 世界并行 · dt=5ms};
+\node[mgr, above=0.55cm of mjwarp, xshift=-4.4cm, minimum width=2.9cm] (cmd) {命令管理器\\速度指令/相位时钟};
+\node[mgr, above=0.55cm of mjwarp, minimum width=2.9cm] (evt) {事件管理器\\域随机化(摩擦/推力/COM)};
+\node[mgr, above=0.55cm of mjwarp, xshift=4.4cm, minimum width=2.9cm] (sens) {传感器管理器\\IMU/接触/足高};
+\node[box, below=0.55cm of mjwarp, xshift=-4.4cm, minimum width=2.9cm] (obs) {观测管理器\\actor 97$\sim$99 维 / critic 特权};
+\node[box, below=0.55cm of mjwarp, minimum width=2.9cm] (rwd) {奖励管理器\\$\sum_i w_i\, r_i(\cdot)\cdot\Delta t$};
+\node[box, below=0.55cm of mjwarp, xshift=4.4cm, minimum width=2.9cm] (term) {终止管理器\\超时/姿态/边界};
+\node[rl, below=0.7cm of rwd, minimum width=6.2cm] (vec) {\textbf{RslRlVecEnvWrapper} $\to$ \textbf{PPO (rsl-RL)}\\MLP 512$\times$256$\times$128 · GAE($\lambda$) · 自适应学习率};
+\node[rl, below=0.5cm of vec, minimum width=6.2cm, fill=white] (ck) {Checkpoint (.pt) + ONNX 导出 $\to$ \dat{play} 渲染视频};
+\draw[arr] (cmd) -- (mjwarp); \draw[arr] (evt) -- (mjwarp); \draw[arr] (sens) -- (mjwarp);
+\draw[dataarr] (mjwarp) -- (obs); \draw[dataarr] (mjwarp) -- (rwd); \draw[dataarr] (mjwarp) -- (term);
+\draw[dataarr] (obs) -- (vec); \draw[dataarr] (rwd) -- (vec); \draw[arr] (vec) -- (ck);
+\node[box, right=0.4cm of vec, minimum width=3.4cm, fill=black!4] (loop) {动作回路\\$\mathbf{a}_t\to$ 关节位置目标\\($0.5\,\mathbf{a}+q_{\text{def}}$) @ 50Hz};
+\draw[arr] (vec.east) -- ++(0.3,0) |- (loop.north);
+\draw[arr] (loop.south) -- ++(0,-0.25) -| ([xshift=1.1cm]mjwarp.south);
+\end{tikzpicture}
+\caption{mjlab Manager-Based 架构与 PPO 数据流(单卡 GPU 上 4096 环境同步步进;虚线为数据流,实线为控制流)}
+\end{figure}
+
+\textbf{GPU 加速要点}(需求``全面利用 GPU/CPU 加速''):并行环境数从 250 提升到 4096 后,吞吐从 1.9 万步/s 提高到 \textbf{13.9 万步/s}(7.2 倍),GPU 利用率 85\%——因为 mujoco-warp 将 4096 个世界合并成批处理 GPU 内核,单步成本对世界数近乎不变;PPO 前向/反向与仿真同驻一块 GPU,免跨设备拷贝。CPU 侧由 \dat{torchrunx} 协调多进程,本项目单卡即达到瓶颈在仿真内核而非采样调度。
+
+%=========================================================
+\section{PPO 算法与训练循环}
+%=========================================================
+
+\subsection{算法要素与设计依据}
+策略为对角高斯 $\pi_\theta(\mathbf{a}|\mathbf{o})=\mathcal{N}(\mu_\theta(\mathbf{o}),\sigma^2\mathbf{I})$,优化截断替代目标:
+\begin{equation}
+L^{\text{CLIP}}(\theta)=\mathbb{E}_t\Big[\min\big(r_t\hat A_t,\ \text{clip}(r_t,1{-}\epsilon,1{+}\epsilon)\hat A_t\big)\Big],\quad
+r_t=\frac{\pi_\theta(\mathbf{a}_t|\mathbf{o}_t)}{\pi_{\theta_{\text{old}}}(\mathbf{a}_t|\mathbf{o}_t)},\ \epsilon=0.2
+\end{equation}
+优势估计用 GAE($\lambda$):
+\begin{equation}
+\hat A_t=\sum_{l\ge 0}(\gamma\lambda)^l\delta_{t+l},\qquad \delta_t=r_t+\gamma V_\phi(s_{t+1})-V_\phi(s_t),\qquad \gamma=0.99,\ \lambda=0.95
+\end{equation}
+价值损失采用截断形式($c_v{=}1.0$),熵正则 $0.01$ 鼓励探索。\textbf{为什么选 PPO}:在 GPU 大规模并行仿真里,样本相对廉价而\textbf{稳定性}昂贵——截断目标把单次更新的策略变化限制在信赖域内,容许大 batch(每迭代 98{,}304 步)而不发散,是对并行仿真最匹配的算法族。\textbf{关键机制展开}:
+\begin{itemize}
+\item \textbf{观测归一化}:所有观测按运行均值/方差白化。G1 各观测量纲从 $10^{-2}$(关节角)到 $10^{1}$(角速度),不归一化会导致网络初始梯度被大量纲项主导,收敛显著变慢。
+\item \textbf{自适应 KL 学习率}:固定 $10^{-3}$ 起步;每次更新后统计实际 KL 散度,显著高于目标 $\text{KL}^*=0.01$(策略走得太远)则缩小步长,过低(更新太保守)则放大。等效于把``信赖域大小''稳定在设定值,免去手工调学习率。
+\item \textbf{unroll=24 步(0.48s)}:优势估计只在这 24 步内bootstrap;G1 一个完整步态周期约 0.6$\sim$0.8s,24 步足以覆盖半个周期以上的信用传播,同时保持 GPU 内核批处理效率。
+\item \textbf{GAE 偏差--方差折中}:$\lambda{=}0.95$ 偏向低偏差;人形任务的稀疏摔倒信号需要较长信用链,$\gamma{=}0.99$ 对应 1s 量级有效视野,与 20s 回合配合足够。
+\item \textbf{探索衰减}:策略 $\sigma$ 初始 1.0(覆盖关节目标 $\pm0.5$rad),随训练按损失自适应收缩到约 0.3——前期大力探索步态,后期精修动作。
+\end{itemize}
+
+\subsection{训练循环知识图谱}
+\begin{figure}[h]\centering
+\begin{tikzpicture}[
+  font=\tiny,
+  stage/.style={draw=black!80, fill=black!6, rounded corners=3pt, minimum width=3.3cm, minimum height=1.3cm, align=center},
+  act/.style={draw=black!80, fill=black!3, rounded corners=3pt, minimum width=3.3cm, minimum height=1.3cm, align=center},
+  upd/.style={draw=black!80, fill=black!10, rounded corners=3pt, minimum width=3.3cm, minimum height=1.3cm, align=center},
+  side/.style={draw=black!60, fill=black!4, rounded corners=3pt, minimum width=3.3cm, minimum height=0.58cm, align=center},
+  arr/.style={-{Stealth[length=2.2mm]}, very thick, black!70}]
+\node[stage] (roll) {\textbf{① 并行采样}\\4096 envs $\times$ 24 步\\= 98,304 转移/迭代};
+\node[stage, right=0.6cm of roll] (buf) {\textbf{② 轨迹缓冲}\\$(\mathbf{o},\mathbf{a},r,\mathbf{o}')$\\obs 运行归一化};
+\node[upd, right=0.6cm of buf] (gae) {\textbf{③ GAE($\lambda$) 回溯}\\$\delta_t,\hat A_t$ 截断回报\\$\gamma$=0.99, $\lambda$=0.95};
+\node[upd, below=0.55cm of gae] (mini) {\textbf{④ 小批量更新}\\4 minibatch $\times$ 5 epochs\\梯度裁剪 $\le 1.0$};
+\node[act, below=0.55cm of buf] (loss) {\textbf{⑤ 三重损失}\\CLIP(0.2)$+$价值(1.0)$+$熵(0.01)\\KL$\to$自适应学习率};
+\node[act, below=0.55cm of roll] (sync) {\textbf{⑥ 策略同步}\\新权重$\to$全部 env\\$\sigma$ 持续收缩};
+\node[side, below=0.4cm of sync] (ckp) {每 50 迭代存 \dat{model\_X.pt} + ONNX};
+\node[side, right=0.6cm of mini, minimum width=2.7cm] (rwdm) {奖励=$\sum w_i r_i\Delta t$\\18 项(速度任务)};
+\draw[arr] (roll) -- (buf); \draw[arr] (buf) -- (gae);
+\draw[arr] (gae) -- (mini); \draw[arr] (mini) -- (loss); \draw[arr] (loss) -- (sync);
+\draw[arr] (sync.west) -- ++(-0.4,0) |- ([yshift=0.5cm]roll.west);
+\draw[arr, dashed] (rwdm.west) -- (gae.east);
+\end{tikzpicture}
+\caption{PPO 训练循环知识图谱:①--⑥ 闭环每迭代约 0.7s(采样 0.4s + 学习 0.3s),即 14 万环境步/秒。虚线表示奖励汇入优势估计。}
+\end{figure}
+
+\subsection{完整超参数表}
+\begin{table}[h]\centering\footnotesize
+\caption{PPO 与环境超参数(\dat{rl\_cfg.py} / \dat{velocity\_env\_cfg.py} 及本项目修改)}
+\begin{tabular}{@{}llp{8.6cm}@{}}
+\toprule
+类别 & 参数 & 值与说明 \\
+\midrule
+\multirow{8}{*}{网络}
+& actor/critic 隐层 & $512{\times}256{\times}128$,ELU 激活 \\
+& 观测归一化 & 开启(运行均值/方差) \\
+& 动作分布 & 对角高斯,标量 $\sigma$,初始 1.0 \\
+& 价值损失系数 & 1.0(截断式) \\
+& 裁剪参数 $\epsilon$ & 0.2 \\
+& 熵系数 & 0.01 \\
+& 学习率 & $10^{-3}$,自适应 KL($\text{KL}^*=0.01$) \\
+& 最大梯度范数 & 1.0 \\
+\midrule
+\multirow{5}{*}{采样}
+& 并行环境数 & 4096(250$\to$4096 = 7.2$\times$ 吞吐) \\
+& 每环境步数/迭代 & 24(unroll) \\
+& 每迭代环境步 & 98,304 \\
+& epochs / minibatch & 5 / 4 \\
+& checkpoint 间隔 & 50 迭代 \\
+\midrule
+\multirow{7}{*}{环境}
+& 仿真/控制频率 & 物理 200Hz(5ms)$\times$ decimation 4 $\Rightarrow$ 决策 50Hz;高频物理保证足底接触稳定,低频决策匹配真实电机指令带宽 \\
+& 回合长度 & 20s = 1000 决策步 \\
+& 动作参数化 & 关节位置目标偏移 $0.5\,\mathbf{a}+q_{\text{def}}$:位置环由执行器内环实现,策略输出平滑、Sim2Real 友好 \\
+& 脚底摩擦 & $\mathcal{U}(0.9,1.4)$(需求指定;官方默认 0.3$\sim$1.2;高摩擦下限使打滑更接近橡胶--混凝土工况) \\
+& 域随机化 & 编码器偏置$\pm$0.015rad、基座 COM 偏移$\pm$25/30mm、1$\sim$3s 随机推扰(站起任务移除) \\
+& 终止 & 超时;躯干姿态$>70^\circ$判摔(站起任务移除);初始位姿随机 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{观测空间}
+\begin{table}[h]\centering\footnotesize
+\caption{actor 观测(critic 额外可见真实关节角/足底接触/足高——特权信息,部署时无需)}
+\begin{tabular}{@{}llrl@{}}
+\toprule
+观测 & 函数 & 维数 & 噪声 \\
+\midrule
+基座线速度(体系) & \dat{builtin\_sensor(imu\_lin\_vel)} & 3 & $\mathcal{U}(\pm0.5)$ \\
+基座角速度 & \dat{builtin\_sensor(imu\_ang\_vel)} & 3 & $\mathcal{U}(\pm0.2)$ \\
+重力投影(姿态) & \dat{projected\_gravity} & 3 & $\mathcal{U}(\pm0.05)$ \\
+关节位置(相对默认,含编码器偏置) & \dat{joint\_pos\_rel} & 29 & $\mathcal{U}(\pm0.01)$ \\
+关节速度 & \dat{joint\_vel\_rel} & 29 & $\mathcal{U}(\pm1.5)$ \\
+上一动作 & \dat{last\_action} & 29 & -- \\
+速度指令 $(v_x,v_y,\omega_z)$ & \dat{generated\_commands} & 3 & -- \\
+舞蹈相位时钟(仅跳舞) & \dat{dance\_phase} & 2 & -- \\
+骨盆高度(仅站起) & \dat{pelvis\_height\_obs} & 1 & -- \\
+\midrule
+\multicolumn{3}{@{}l}{合计} & 走/退/跑 97;跳舞 99;站起 98 维 \\
+\bottomrule
+\end{tabular}
+\end{table}
+\noindent\textbf{观测设计的两个要点}:① 噪声水平刻意与真实 IMU/编码器同量级,使策略天然具备传感器噪声鲁棒性;② 跳舞的相位时钟与站起的高度观测是\textbf{任务成败的关键增补}——没有它们,策略无法区分``该摆臂了''与``该收臂了'',也感知不到自己离地面多高(详见 \S5)。
+
+%=========================================================
+\section{任务与奖励函数设计}
+%=========================================================
+
+\subsection{速度类任务(走路 / 倒退 / 跑步)}
+三者共享同一奖励结构,仅速度指令采样区间不同:走路 $(0.4,1.2)$、倒退 $(-1.0,-0.4)$、跑步按课程 $(0.8,1.5)\to(1.5,2.5)$ m/s。\textbf{为什么共用一套奖励}:倒退与走路是同一``速度跟踪''技能在不同指令域上的实例,复用经过官方大规模验证的权重,只需改指令区间,风险最低。
+
+\begin{table}[h]\centering\footnotesize
+\caption{速度任务全部奖励项($\Delta t$ 缩放使累计回报与回合时长无关;门控项仅在指令速度$>$0.05m/s 时生效,原地任务自动失活)}
+\begin{tabular}{@{}llrl@{}}
+\toprule
+奖励项 & 函数形式 & 权重 & 设计目的 \\
+\midrule
+线速度跟踪 & $\exp(-\|\mathbf{v}^{\text{cmd}}_{xy}-\mathbf{v}_{xy}\|^2/\sigma^2)$ & $+2.0$ & 任务主目标;$\sigma{=}0.5$(跑步修复后 1.0) \\
+角速度跟踪 & 同上(yaw 分量) & $+2.0$ & 转向能力;$\sigma{=}\sqrt{0.5}$ \\
+躯干直立 & $\exp(-\text{姿态偏差}^2/0.2)$ & $+1.0$ & 防弯腰驼背 \\
+姿态保持 & \dat{variable\_posture} 分关节 $\sigma$ & $+1.0$ & 自然姿态先验:站立紧(0.05)、跑步松(0.1$\sim$0.6) \\
+躯干角速度惩罚 & $\|\boldsymbol\omega\|^2$ & $-0.05$ & 抑制躯干晃动 \\
+角动量惩罚 & $\|\mathbf{L}_{\text{root}}\|^2$ & $-0.02$ & 全身动量平稳 \\
+关节限位惩罚 & 软限位越界量 & $-1.0$ & 保护关节 \\
+动作变化率 & $\|\mathbf{a}_t-\mathbf{a}_{t-1}\|^2$ & $-0.1$ & 平滑动作,降低电机磨损 \\
+自碰撞 & 接触力$>$10N 计数 & $-1.0$ & 防肢体互撞 \\
+足底离地过高 & 超过 0.1m 部分 & $-2.0$ & 防高抬腿乱蹬(门控) \\
+摆动足高度 & 偏离 0.1m & $-0.25$ & 步态规整(门控) \\
+足底滑动 & 接触期水平速度 & $-0.1$ & 防打滑(门控) \\
+软着陆 & 触地垂直速度 & $-10^{-5}$ & 降低触地冲击 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{跳舞:正弦编舞跟踪}
+不依赖动作捕捉数据,用\textbf{可微解析编舞}定义``跳舞''——第 $j$ 关节目标角:
+\begin{equation}
+q^{\text{ref}}_j(t)=q^{\text{def}}_j+A_j\sin\!\Big(\frac{2\pi t}{T}+\varphi_j\Big),\qquad T=1.6\,\text{s},\ A_j\in[0,0.6],\ \varphi_j\in[0,2\pi)
+\end{equation}
+奖励与关键增补的\textbf{相位时钟观测}:
+\begin{equation}
+r_{\text{dance}}=\exp\!\Big(-\frac{1}{n}\sum_j\Big(\frac{q_j-q^{\text{ref}}_j}{0.35}\Big)^2\Big),\qquad \mathbf{o}_{\text{phase}}=(\sin\tfrac{2\pi t}{T},\ \cos\tfrac{2\pi t}{T})
+\end{equation}
+\textbf{设计依据}(四点):① \textbf{相位观测必不可少}——没有它,同一观测对应``下一刻该抬臂还是该收臂''两种正确动作(部分可观测),策略只能学到幅度衰减的``伪跳舞'';$(\sin,\cos)$ 双通道编码避免 $t/T$ 单调跳变。② \textbf{左右相位差 $\pi$}产生交替摆动的自然舞感,腰 yaw 取 $90^\circ$ 相位使扭腰与摆臂错拍。③ \textbf{幅度分层}:肩 0.6 $>$ 肘 0.35 $>$ 腕 0.2 $\sim$ 0.25 $>$ 髋 0.05$\sim$0.1 $>$ 踝 0——手臂负责表现力,踝置零守住平衡。④ \textbf{匹配容差 $\sigma{=}0.35$}刻意宽松:要求``节奏与轮廓''而非逐弧度复现,给策略留出风格自由度。速度指令置零保持原地。
+
+\begin{figure}[h]\centering
+\begin{tikzpicture}[font=\tiny, scale=0.95]
+\draw[black!50, ->] (-90:2.55) -- (90:2.55) node[above, black!60] {$\varphi=0^\circ$};
+\draw[black!50, ->] (180:2.55) -- (0:2.55) node[right, black!60] {$90^\circ$};
+\draw[black!30] (0,0) circle (2.55);
+\foreach \ang/\rad/\lab in {0/1.8/{L肩前摆}, 180/1.8/{R肩前摆}, 45/1.05/{L肘}, 225/1.05/{R肘},
+  90/0.75/{L肩外展}, 270/0.75/{R肩外展}, 90/0.45/{L膝}, 270/0.45/{R膝}, 90/0.3/{L髋前摆}, 270/0.3/{R髋前摆}}
+  \fill (\ang:\rad) circle (0.085);
+\foreach \ang/\rad in {0/1.8, 180/1.8, 45/1.05, 225/1.05, 90/0.75, 270/0.75, 90/0.45, 270/0.45, 90/0.3, 270/0.3}
+  \draw[fill=white] (\ang:\rad) circle (0.085);
+\foreach \ang/\rad/\lab in {90/0.9/{腰yaw}, 0/0.3/{腰roll}, 180/0.3/{腰pitch}}
+  \node[regular polygon, regular polygon sides=3, draw, fill=black!40, inner sep=1.2pt] at (\ang:\rad) {};
+\node[draw=black!60, rounded corners=2pt, font=\tiny, align=left, anchor=west, fill=white] at (2.9,-1.75)
+ {半径$=$幅度(3$\times A_j$),角度$=$相位\\实心圆=左肢,空心圆=右肢,三角=腰部\\左右同组相位差 $180^\circ\Rightarrow$交替摆动};
+\end{tikzpicture}
+\hspace{0.3cm}
+\begin{tikzpicture}[font=\tiny]
+\begin{axis}[ybar, width=8.4cm, height=5.6cm, bar width=3pt,
+  ylabel={幅度 $A_j$ (rad)}, symbolic x coords={L肩前,R肩前,L肘,R肘,L肩展,R肩展,L肩旋,R肩旋,L腕旋,R腕旋,L腕屈,R腕屈,L腕偏,R腕偏,腰yaw,腰roll,腰pitch,L髋前,R髋前,L髋展,R髋展,L髋旋,R髋旋,L膝,R膝},
+ xtick=data, x tick label style={rotate=48, anchor=east, font=\tiny}, ymin=0]
+\addplot[fill=black!35, draw=black!80] coordinates {
+(L肩前,0.6) (R肩前,0.6) (L肘,0.35) (R肘,0.35) (L肩展,0.25) (R肩展,0.25)
+(L肩旋,0.2) (R肩旋,0.2) (L腕旋,0.25) (R腕旋,0.25) (L腕屈,0.2) (R腕屈,0.2)
+(L腕偏,0.2) (R腕偏,0.2) (腰yaw,0.3) (腰roll,0.1) (腰pitch,0.1)
+(L髋前,0.1) (R髋前,0.1) (L髋展,0.05) (R髋展,0.05) (L髋旋,0.05) (R髋旋,0.05)
+(L膝,0.15) (R膝,0.15)};
+\end{axis}
+\end{tikzpicture}
+\caption{跳舞编舞的关节设计:左=相位轮盘(结构一目了然),右=25 个驱动关节幅度(踝 4 关节为 0)}
+\end{figure}
+
+\subsection{摔倒站起:躺地出生 $\to$ 起身}
+\textbf{任务设定}:基座重置取相对默认站立的偏移 $z\in(-0.65,-0.50)$(骨盆高 $0.793\to$ 约 0.15$\sim$0.29m 贴地)、roll $\mathcal{U}(-\pi,\pi)$、pitch $\mathcal{U}(\pm\pi/2)$、yaw 随机——每次出生都是一个随机躺向;\textbf{移除摔倒终止}(回合只按 20s 超时结束,否则策略永远没有时间完成起身)、移除推扰。奖励核心为稠密骨盆高度奖励(v2,见 \S5.3):
+\begin{equation}
+r_{\text{height}}=0.7\,\underbrace{\text{clip}\Big(\frac{z_{\text{pelvis}}}{0.75},0,1\Big)}_{\text{线性:躺地即有信号}}+0.3\,\underbrace{\exp\Big(-\frac{(z_{\text{pelvis}}-0.75)^2}{0.15^2}\Big)}_{\text{指数:精修最终高度}},\qquad w=3.0
+\end{equation}
+配合直立($w{=}2$)、站姿($w{=}1.5$)、原地保持($w{=}0.5$)与\textbf{骨盆高度观测} $z/0.8$。\textbf{为什么要高度观测}:奖励依赖的量必须在观测里可见,否则策略不知道``抬到多高了、还要不要继续抬'';加入后策略可精确判定起身完成时刻并转入稳态站立。
+
+\subsection{跑步:速度课程}
+\begin{figure}[h]\centering
+\begin{tikzpicture}[font=\tiny]
+\draw[-{Stealth}, thick, black!70] (0,0) -- (14.3,0);
+\foreach \x/\lab in {0.3/迭代 0, 4.6/迭代 300, 9.2/迭代 900, 13.9/迭代 4500}
+  \draw[black!70, thick] (\x,0.08) -- (\x,-0.08) node[below] {\lab};
+\fill[black!8] (0.3,0.12) rectangle (4.6,0.82);
+\node[align=center] at (2.45,0.47) {\textbf{阶段1: 学走}\\指令 0.8$\sim$1.5 m/s};
+\fill[black!20] (4.6,0.12) rectangle (9.2,0.82);
+\node[align=center] at (6.9,0.47) {\textbf{阶段2: 慢跑}\\1.2$\sim$2.0 m/s};
+\fill[black!35] (9.2,0.12) rectangle (13.9,0.82);
+\node[align=center] at (11.55,0.47) {\textbf{阶段3: 全速跑}\\1.5$\sim$2.5 m/s};
+\node[black!60] at (7.1,1.15) {\dat{commands\_vel} 按 \dat{common\_step\_counter} 切换(1 迭代 = 98,304 步;阶段阈值 2.95亿/8.85亿步)};
+\end{tikzpicture}
+\caption{跑步速度课程:先用可达速度建立步态,再逐步提高指令带宽}
+\end{figure}
+\noindent\textbf{阶段阈值依据}:300 迭代(2.95 亿步)足够收敛出稳定 1 m/s 步态;900 迭代进入全速段后仍有 3600 迭代(3.5 亿步)专练高速段。
+
+%=========================================================
+\section{奖励设计的迭代与教训(核心经验)}
+%=========================================================
+
+\subsection{迭代决策闭环}
+\begin{figure}[h]\centering
+\begin{tikzpicture}[
+  font=\tiny, node distance=0.4cm,
+  prob/.style={draw=black!80, fill=black!12, rounded corners=3pt, minimum width=3.0cm, minimum height=0.95cm, align=center},
+  fix/.style={draw=black!80, fill=white, rounded corners=3pt, minimum width=3.0cm, minimum height=0.95cm, align=center},
+  arr/.style={-{Stealth[length=2mm]}, thick, black!70}]
+\node[prob] (p1) {\textbf{症状 1}\\跑步: 误差 1.95 m/s\\回合却 990(不摔)};
+\node[prob, below=of p1] (p2) {\textbf{症状 2}\\站起: 高度奖励\\0.009 $\approx$ 0(不动)};
+\node[draw=black!80, fill=black!5, rounded corners=3pt, minimum width=3.3cm, minimum height=1.1cm, align=center, right=0.5cm of p1, yshift=-0.6cm] (diag) {\textbf{共性诊断}\\指数核 $\exp(-e^2/\sigma^2)$ 在\\大误差处\textbf{梯度消失},\\PPO 落入``安全不动''局部最优};
+\node[fix, right=0.5cm of diag] (f1) {\textbf{修复 A(跑步)}\\速度课程(走$\to$跑)\\跟踪核 $\sigma$: 0.5$\to$1.0};
+\node[fix, below=of f1] (f2) {\textbf{修复 B(站起)}\\稠密线性高度奖励\\+ 骨盆高度观测};
+\node[draw=black!80, fill=black!4, rounded corners=3pt, align=center, minimum width=4.2cm, right=0.4cm of f1, yshift=-0.6cm] (res) {\textbf{验证结果}\\跑步误差 1.95$\to$\textbf{0.23} m/s (8.5$\times$)\\站起奖励 0.009$\to$\textbf{1.55} (50$\times$)};
+\draw[arr] (p1.east) -- ++(0.2,0) |- (diag.west);
+\draw[arr] (p2.east) -- ++(0.2,0) |- (diag.west);
+\draw[arr] (diag) -- (f1); \draw[arr] (diag) -- (f2);
+\draw[arr] (f1.east) -- ++(0.15,0) |- (res.west);
+\draw[arr] (f2.east) -- ++(0.15,0) |- (res.west);
+\end{tikzpicture}
+\caption{奖励迭代闭环:指标异常 $\to$ 根因(奖励形状)$\to$ 稠密化/课程化 $\to$ 数据验证}
+\end{figure}
+
+\subsection{跑步 v1 $\to$ v2:局部最优的 formation 与逃逸}
+v1 直接给 1.5$\sim$2.5 m/s 指令:初始策略误差 $e\approx2$m/s,跟踪奖励 $\exp(-e^2/0.25)\approx e^{-16}\approx 10^{-7}$——\textbf{梯度精确为零}。此时唯一可行方向是``站直不摔''(直立+姿态奖励全额入账),策略迅速锁死在该局部最优(回合 990 但纹丝不动)。v2 双管齐下:课程把早期误差压回 0.5$\sim$1m/s(奖励 $\exp(-1)\approx0.37$,梯度充沛);$\sigma$ 放宽到 1.0 让远距离也有微弱梯度兜底。
+
+\begin{figure}[h]\centering
+\begin{tikzpicture}[font=\tiny]
+\begin{axis}[width=7.3cm, height=4.5cm, xlabel={迭代}, ylabel={累计误差指标},
+  legend style={at={(0.98,0.98)}, anchor=north east, font=\tiny}]
+\addplot[black!55, dashed, thick] table[x index=0, y index=2] {run_v1.dat};
+\addlegendentry{v1: 直接 1.5$\sim$2.5 m/s(失败,站立)}
+\addplot[black, solid, thick] table[x index=0, y index=2] {run_v2.dat};
+\addlegendentry{v2: 课程 + $\sigma{=}1.0$}
+\end{axis}
+\end{tikzpicture}
+\hspace{0.15cm}
+\begin{tikzpicture}[font=\tiny]
+\begin{axis}[width=7.3cm, height=4.5cm, xlabel={迭代}, ylabel={平均回报},
+  legend style={at={(0.02,0.98)}, anchor=north west, font=\tiny}]
+\addplot[black!55, dashed, thick] table[x index=0, y index=1] {run_v1.dat};
+\addlegendentry{v1 回报}
+\addplot[black, solid, thick] table[x index=0, y index=1] {run_v2.dat};
+\addlegendentry{v2 回报}
+\end{axis}
+\end{tikzpicture}
+\caption{跑步修复前后真实曲线(灰虚/黑实区分,黑白打印友好):v1 误差锁死 $\approx$4.8(实际 1.9m/s);v2 课程切换清晰可见,最终 0.58(实际 0.23m/s)}
+\end{figure}
+
+\begin{table}[h]\centering\footnotesize
+\caption{跑步任务设计对比}
+\begin{tabular}{@{}p{3.2cm}p{5.0cm}p{5.2cm}@{}}
+\toprule
+ & \textbf{v1(失败)} & \textbf{v2(成功)} \\
+\midrule
+速度指令 & 固定 $(1.5,2.5)$ m/s & 课程 $(0.8,1.5)\to(1.2,2.0)\to(1.5,2.5)$ \\
+跟踪核 $\sigma$ & 0.5 & 1.0 \\
+学到行为 & 原地稳定站立(局部最优) & 前倾大步幅奔跑 \\
+实际速度误差 & 1.95 m/s & \textbf{0.23 m/s} \\
+回合长度 & 999(不摔但不动) & 991(高速奔跑不摔) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{站起 v1 $\to$ v2:梯度从何而来}
+v1 的纯指数核:躺地 $z\approx0.2$,目标 0.75,$\sigma{=}0.15$:
+\begin{equation}
+\exp\!\Big(-\big(\tfrac{0.2-0.75}{0.15}\big)^2\Big)=\exp(-13.4)\approx1.6\times10^{-6}\ \Rightarrow\ \text{636 迭代后奖励仍} \approx 0.009
+\end{equation}
+v2 的 $0.7\times$线性项让躺地即得 $0.7\times0.27\approx0.19$ 的基础信号,每一次抬臀都被正反馈放大;\textbf{高度观测}同步补全(否则起身中段策略盲猜)。270 迭代奖励即达 0.43(信号 50 倍),最终 1.55。
+
+\begin{figure}[h]\centering
+\begin{tikzpicture}[font=\tiny]
+\begin{axis}[width=7.3cm, height=4.5cm, xlabel={迭代}, ylabel={Episode\_Reward/getup\_height},
+  legend style={at={(0.98,0.02)}, anchor=south east, font=\tiny}]
+\addplot[black!55, dashed, thick] table[x index=0, y index=2] {getup_v1.dat};
+\addlegendentry{v1: 稀疏 exp 核(梯度消失)}
+\addplot[black, solid, thick] table[x index=0, y index=2] {getup_v2.dat};
+\addlegendentry{v2: 稠密 0.7线性+0.3exp}
+\end{axis}
+\end{tikzpicture}
+\hspace{0.15cm}
+\begin{tikzpicture}[font=\tiny]
+\begin{axis}[width=7.3cm, height=4.5cm, xlabel={迭代}, ylabel={平均回报},
+  legend style={at={(0.02,0.98)}, anchor=north west, font=\tiny}]
+\addplot[black!55, dashed, thick] table[x index=0, y index=1] {getup_v1.dat};
+\addlegendentry{v1}
+\addplot[black, solid, thick] table[x index=0, y index=1] {getup_v2.dat};
+\addlegendentry{v2}
+\end{axis}
+\end{tikzpicture}
+\caption{站起修复前后:起点奖励从 $\approx0$ 提到 0.19,学习曲线斜率立现}
+\end{figure}
+
+\subsection{设计原则总结(六条)}
+\begin{enumerate}[leftmargin=1.6em]
+\item \textbf{稠密优先}:奖励在任务\textbf{起点}必须有非零梯度;``过程''用线性/势能项引导,``理想形态''用小权重指数核精修(0.7 线性+0.3 指数是本次最佳实践)。
+\item \textbf{课程化解耦难点}:目标跨度大(站立$\to$2.5m/s)时分段指令带宽,先掌握可达子技能;阈值按``子技能收敛所需步数''设定。
+\item \textbf{观测完整性}:奖励依赖的状态(骨盆高度、舞蹈相位)必须可观测,否则 POMDP 使最优策略不可实现。
+\item \textbf{指标语义要看穿}:\dat{error\_vel\_xy} 是累计量($\approx2.5\times$平均误差);门禁阈值必须与已验证基线校准(走路 10200 迭代亦为 0.41)。
+\item \textbf{稳定 $\neq$ 会做任务}:回合满分只说明``没摔'';必须看任务专项指标(跟踪误差/编舞奖励/高度奖励)与视频。
+\item \textbf{共用已验证结构}:倒退/走路复用官方速度任务奖励并只改指令域,一次通过——自研奖励结构时优先``站在巨人肩上''。
+\end{enumerate}
+
+%=========================================================
+\section{训练日志详解}
+%=========================================================
+
+\subsection{字段逐项解读}
+\begin{table}[h]\centering\footnotesize
+\caption{\dat{train\_long.log} 每迭代输出字段语义与判读(典型值取自本项目)}
+\begin{tabular}{@{}llp{8.2cm}@{}}
+\toprule
+字段 & 典型值 & 含义与判读 \\
+\midrule
+Learning iteration X/Y & 4421/4500 & 当前/目标迭代(1 迭代 = 98,304 步) \\
+Total steps & 4.3亿 & 累计环境步 = 迭代 $\times$ 98,304 \\
+Steps per second & 13.9万 & 吞吐;GPU 利用率参考 \\
+Mean reward & $-7\to92$ & 平均回报;\textbf{趋势}比绝对值重要 \\
+Mean episode length & $\le1000$ & 回合步数/1000 = 存活秒数;$>$950 = 稳定不摔 \\
+Mean value loss & 0.4 & 价值回归损失;持续增大警惕奖励结构突变 \\
+Mean surrogate loss & $-0.03$ & CLIP 目标(符号振荡正常) \\
+Mean entropy loss & 41 & 策略熵,随 $\sigma$ 收缩下降 \\
+Mean action std & $1.0\to0.3$ & 过大欠收敛,过小早熟 \\
+Metrics/twist/error\_vel\_xy & 0.41 & \textbf{累计}误差 $\approx2.5\times$ 实际 m/s \\
+Episode\_Reward/$\ast$ & 各项/秒 & 分项贡献,诊断奖励平衡 \\
+Episode\_Termination & fell\_over & 终止原因(摔 vs 超时) \\
+Collection/Learning time & 0.4/0.3s & 采样/更新耗时;调 \dat{num\_envs} 依据 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{三个真实诊断案例(日志如何``说话'')}
+\begin{enumerate}[leftmargin=1.6em]
+\item \textbf{30000 步必摔}:回合长度 58、\dat{fell\_over} 计数满表、所有 \dat{Episode\_Reward} 接近 0 $\Rightarrow$ 策略还在随机阶段,与奖励设计无关,纯粹训练量不足。处方:扩量。
+\item \textbf{跑步原地站立}:回合 990(看似优秀!)+ 跟踪分项 \dat{Episode\_Reward/track\_linear\_velocity} $\approx0.03$ + 误差 4.8 $\Rightarrow$ ``稳定''与``完成任务''脱钩,典型的奖励稀疏局部最优。处方:课程+稠密化。
+\item \textbf{站起原地扑腾}:专项奖励 \dat{getup\_height} 636 迭代仅 0.009 $\Rightarrow$ 奖励信号本身没传到。处方:奖励形状改稠密 + 补观测。
+\end{enumerate}
+\noindent\textbf{方法论}:先看\textbf{回合长度}(是否活着),再看\textbf{任务专项分项}(是否在做任务),最后看\textbf{终止原因分布}(为什么结束)——三个维度交叉即可定位绝大多数问题。
+
+\subsection{五任务训练曲线(真实日志数据)}
+\begin{figure}[h]\centering
+\begin{tikzpicture}[font=\tiny]
+\begin{axis}[width=15.2cm, height=5.6cm, xlabel={迭代}, ylabel={平均回报},
+  legend style={at={(0.98,0.02)}, anchor=south east, font=\tiny, legend columns=2}]
+\addplot[black, solid, thick] table[x index=0, y index=1] {walk_reward.dat}; \addlegendentry{走路(10200)}
+\addplot[black!70, dashed, thick] table[x index=0, y index=1] {backward_reward.dat}; \addlegendentry{倒退(3000)}
+\addplot[black!40, solid, thick] table[x index=0, y index=1] {dance_reward.dat}; \addlegendentry{跳舞(3000)}
+\addplot[black, dashdotted, thick] table[x index=0, y index=1] {run_v2.dat}; \addlegendentry{跑步 v2(4500)}
+\addplot[black!55, dashed] table[x index=0, y index=1] {run_v1.dat}; \addlegendentry{跑步 v1(失败)}
+\addplot[black!25, solid, thick] table[x index=0, y index=1] {getup_v2.dat}; \addlegendentry{站起 v2(3000)}
+\addplot[black!55, dotted, thick] table[x index=0, y index=1] {getup_v1.dat}; \addlegendentry{站起 v1(失败)}
+\end{axis}
+\end{tikzpicture}
+\caption{七条曲线以\textbf{线型+灰阶}双通道区分(黑白打印可辨):跳跃点为断点续训与重训起点;v1 曲线的``高位平台''即局部最优假象}
+\end{figure}
+
+\begin{figure}[h]\centering
+\begin{tikzpicture}[font=\tiny]
+\begin{axis}[width=7.3cm, height=4.3cm, xlabel={迭代}, ylabel={编舞奖励 dance\_rhythm}]
+\addplot[black, thick] table[x index=0, y index=2] {dance_reward.dat};
+\end{axis}
+\end{tikzpicture}
+\hspace{0.15cm}
+\begin{tikzpicture}[font=\tiny]
+\begin{axis}[width=7.3cm, height=4.3cm, xlabel={迭代}, ylabel={站起高度奖励}]
+\addplot[black, thick] table[x index=0, y index=2] {getup_v2.dat};
+\end{axis}
+\end{tikzpicture}
+\caption{跳舞编舞奖励收敛至 3.79/4.0(95\%);站起高度奖励收敛至 1.55}
+\end{figure}
+
+%=========================================================
+\section{结果对比与行为验证}
+%=========================================================
+
+\begin{table}[h]\centering\footnotesize
+\caption{五任务最终指标横向对比}
+\begin{tabular}{@{}lrrrrl@{}}
+\toprule
+任务 & 回报 & 回合/1000 & 累计误差指标 & 实际误差 & 专项奖励 \\
+\midrule
+走路 & 79.6 & 991 & 0.41 & $\approx$0.16 m/s & -- \\
+倒退 & 75.9 & 981 & 0.41 & $\approx$0.16 m/s & -- \\
+跳舞 & 154.9 & 1000 & 0.27 & (原地) & 编舞 3.79/4.0 \\
+跑步 v2 & 92.5 & 1000 & 0.58 & $\approx$0.23 m/s & -- \\
+站起 v2 & 69.5 & 1000 & 0.28 & (原地) & 高度 1.55 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\noindent\textbf{结果解读}:① 走路与倒退指标几乎相同——两者是同一技能的镜像实例,学习难度对称;倒退仅用走路 1/3 的迭代达标,得益于共享奖励结构与高摩擦下更易稳定的后仰姿态。② 跳舞回报绝对值最高(154.9)是分项权重所致(编舞 $w{=}4$),不代表``比走路更难/更易'',跨任务比较必须看归一化专项指标。③ 站起回合恒为 1000 是设计使然(无摔倒终止),其质量完全由高度奖励(1.55,躺地$\approx$0.19、站立$\approx$0.95)与视频判读承载。④ 跑步误差 0.23m/s 略高于走路 0.16m/s,符合``速度越快跟踪越难''的物理直觉。
+
+\begin{table}[h]\centering\footnotesize
+\caption{视频逐帧视觉验证结论(400 帧 = 8s 回放,每任务抽帧送视觉模型判读)}
+\begin{tabular}{@{}lp{12.0cm}@{}}
+\toprule
+任务 & 视觉验证结论 \\
+\midrule
+走路 & 第 20/180/390 帧:全程直立行走,前后腿交替、手臂自然摆动,跟随蓝色指令箭头,无跌倒 \\
+倒退 & 第 100/300 帧:直立倒退,躯干自然后仰,双腿向后交替迈步,沿反向箭头移动 \\
+跳舞 & 第 100 帧:原地站立,双臂抬起外展+肘弯(非自然下垂),躯干侧倾扭转——典型舞蹈姿态 \\
+跑步 & 第 100/390 帧:躯干明显前倾,大步幅,高抬膝+后腿完全伸展蹬地,8s 末仍腾空跨步 \\
+站起 & 第 30 帧:躺地;第 390 帧:完全直立——8 秒内完成起身 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[h]\centering\footnotesize
+\caption{走路 vs 跑步步态对比(视觉判读汇总)}
+\begin{tabular}{@{}lll@{}}
+\toprule
+特征 & 走路 & 跑步 \\
+\midrule
+躯干 & 基本直立(前倾$<10^\circ$) & 明显前倾(借惯性) \\
+步幅 & 中等,单腿支撑期长 & 大,有腾空阶段 \\
+膝动作 & 微屈交替 & 高抬+后蹬完全伸展 \\
+手臂 & 自然下垂微摆 & 幅度更大的协调摆动 \\
+指令带宽 & 0.4$\sim$1.2 m/s & 1.5$\sim$2.5 m/s(课程习得) \\
+姿态容差 $\sigma$ & 行走档 0.1$\sim$0.35 & 跑步档 0.15$\sim$0.6 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+%=========================================================
+\section{工程实践与 Sim2Real 要点}
+%=========================================================
+
+\subsection{目录结构与脚本}
+\begin{table}[h]\centering\footnotesize
+\caption{\dat{\$\{HOME\}/桌面/ppo/} 交付物清单}
+\begin{tabular}{@{}lp{11.2cm}@{}}
+\toprule
+路径 & 内容 \\
+\midrule
+\dat{mjlab/src/mjlab/tasks/custom/} & 五任务自定义包:\dat{mdp/rewards.py}(dance\_rhythm / pelvis\_height / 相位与高度观测)、\dat{config/g1/env\_cfgs.py}(环境+奖励+课程)、\dat{rl\_cfg.py}(PPO 超参)、注册文件 \\
+\dat{train\_walk.sh / train\_backward.sh / train\_dance.sh} & 30000 步流程验证脚本 \\
+\dat{train\_walk\_first.sh / train\_queue2.sh / train\_queue3.sh} & 三阶段长训练队列(走路优先$\to$四任务$\to$修复重训) \\
+\dat{render\_videos.sh / render\_finals.sh} & checkpoint $\to$ 8s 回放视频(EGL 离屏渲染) \\
+\dat{logs/<task>/<时间戳>/} & \dat{model\_X.pt} + \dat{.onnx} + \dat{params/*.yaml} + tensorboard 事件 \\
+\dat{videos/} & 5 个最终视频 + 4 个走路进化预览(iter 3050$\to$9550) \\
+\dat{logs/train\_long.log} & 全部训练串行日志(本报告曲线数据源) \\
+\dat{doc/} & 本报告 \dat{main.tex} 源码 + pgfplots 数据(\dat{*.dat}) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{常用命令}
+\begin{lstlisting}[language=bash]
+# 断点续训(自动取最新 run 最新 checkpoint)
+cd ~/Desktop/ppo/mjlab
+uv run train Custom-Walk-Flat-Unitree-G1 --agent.resume True \
+  --env.scene.num-envs 4096 --agent.max-iterations 30000 --log-root ../logs
+
+# 渲染策略视频 / 交互查看 / 训练曲线
+uv run play Custom-Run-Flat-Unitree-G1 --checkpoint-file latest \
+  --num-envs 1 --video True --video-length 400 --log-root ../logs
+uv run play Custom-Dance-Flat-Unitree-G1 --checkpoint-file latest --viewer viser
+tensorboard --logdir ~/Desktop/ppo/logs
+\end{lstlisting}
+
+\subsection{质量门禁体系}
+训练全程由 45 分钟定时巡检自动运维:进度/崩溃(自动断点续训)/GPU 利用率监控 $\to$ 阶段完成后指标门禁(回合$>$700 且专项达标,阈值与走路基线校准)$\to$ 不达标自动补训(每任务限 2 轮)$\to$ 最终视频逐帧视觉验证(指标+视觉双保险)。
+
+\subsection{Sim2Real 相关设计(拓展)}
+\begin{itemize}
+\item \textbf{摩擦 0.9$\sim$1.4}:需求指定,接近橡胶足--混凝土工况;域随机化使策略对地面材质变化不敏感,而非过拟合单一摩擦系数。
+\item \textbf{域随机化清单}:脚底摩擦、编码器偏置($\pm$0.015rad)、基座 COM 偏移($\pm$25/30mm)、周期推扰($\pm$0.5m/s,1$\sim$3s)——覆盖真机最常见的质量/装配/扰动不确定性。
+\item \textbf{50Hz 位置目标 + 0.5 缩放}:与 G1 官方执行器位置环带宽匹配;动作幅值受限等效于安全边界。
+\item \textbf{非对称 actor--critic}:critic 使用特权信息(真实关节角、足底力),actor 仅用可部署观测——真机部署时只导出 actor(\dat{.onnx}),不损失性能。
+\item \textbf{确定性评估}:\dat{play} 模式关闭噪声/推扰/课程并延长回合,给出的是``部署形态''性能而非训练扰动的下界。
+\end{itemize}
+
+\appendix
+%=========================================================
+\section{附录 A:关键代码}
+%=========================================================
+
+\subsection{跳舞:编舞奖励与相位观测(\dat{custom/mdp/rewards.py})}
+\begin{lstlisting}[language=python]
+def dance_phase(env, period: float):
+  """Phase clock observation: [sin, cos] of 2*pi*t/T (episode-relative)."""
+  t = env.episode_length_buf * env.step_dt
+  phase = 2.0 * torch.pi * t / period
+  return torch.stack([torch.sin(phase), torch.cos(phase)], dim=1)
+
+class dance_rhythm:
+  """Class-based reward: per-joint sinusoidal choreography tracking."""
+  def __init__(self, cfg, env):
+    asset = env.scene[cfg.params["asset_cfg"].name]
+    self.default_joint_pos = asset.data.default_joint_pos
+    _, joint_names = asset.find_joints(cfg.params["asset_cfg"].joint_names)
+    # resolve {regex: value} dicts to per-joint tensors (order = joint order)
+    self.amplitude = resolve_to_tensor(cfg.params["amplitude"], joint_names)
+    self.phase = resolve_to_tensor(cfg.params["phase"], joint_names)
+
+  def __call__(self, env, asset_cfg, amplitude, phase, std, period):
+    t = env.episode_length_buf * env.step_dt
+    phase_t = 2.0 * torch.pi * t / period
+    target = self.default_joint_pos[:, asset_cfg.joint_ids] \
+             + self.amplitude * torch.sin(phase_t.unsqueeze(1) + self.phase)
+    current = env.scene[asset_cfg.name].data.joint_pos[:, asset_cfg.joint_ids]
+    return torch.exp(-torch.mean(((current - target) / std) ** 2, dim=1))
+\end{lstlisting}
+
+\subsection{站起:稠密高度奖励(v2)与高度观测}
+\begin{lstlisting}[language=python]
+def pelvis_height(env, asset_cfg, target_height: float, std: float = 0.15):
+  """Dense: linear gradient everywhere + exp kernel for final polish."""
+  height = env.scene[asset_cfg.name].data.root_link_pos_w[:, 2]
+  linear = torch.clamp(height / target_height, min=0.0, max=1.0)
+  bonus = torch.exp(-((height - target_height) / std) ** 2)
+  return 0.7 * linear + 0.3 * bonus
+
+def pelvis_height_obs(env, asset_cfg, scale: float = 1.0):
+  return env.scene[asset_cfg.name].data.root_link_pos_w[:, 2:3] / scale
+\end{lstlisting}
+
+\subsection{跑步:速度课程 + 核放宽}
+\begin{lstlisting}[language=python]
+twist.ranges.lin_vel_x = (0.8, 1.5)                    # stage 1: walkable
+cfg.rewards["track_linear_velocity"].params["std"] = math.sqrt(1.0)
+cfg.curriculum["command_vel"] = CurriculumTermCfg(
+  func=mdp.commands_vel,
+  params={"command_name": "twist", "velocity_stages": [
+    {"step": 0,             "lin_vel_x": (0.8, 1.5)},
+    {"step": 300 * 98_304,  "lin_vel_x": (1.2, 2.0)},
+    {"step": 900 * 98_304,  "lin_vel_x": (1.5, 2.5)}]})
+\end{lstlisting}
+
+\subsection{摔倒出生重置(相对默认站立姿态的偏移)}
+\begin{lstlisting}[language=python]
+cfg.events["reset_base"].params["pose_range"] = {
+  "x": (-0.5, 0.5), "y": (-0.5, 0.5),
+  "z": (-0.65, -0.50),          # pelvis near floor (default z=0.793)
+  "roll": (-math.pi, math.pi), "pitch": (-math.pi/2, math.pi/2),
+  "yaw": (-math.pi, math.pi)}
+cfg.terminations.pop("fell_over")   # episodes end by timeout only
+cfg.events.pop("push_robot")
+\end{lstlisting}
+
+%=========================================================
+\section{附录 B:复现清单}
+%=========================================================
+\begin{enumerate}[leftmargin=1.6em]
+\item 环境:\dat{uv sync}(Python 3.13 + torch CUDA + mujoco-warp 4.0.1 + warp-lang)
+\item 30000 步流程验证:\dat{./train\_walk.sh \&\& ./train\_backward.sh \&\& ./train\_dance.sh}
+\item 长训练:\dat{./train\_walk\_first.sh} $\to$ \dat{./train\_queue2.sh} $\to$ \dat{./train\_queue3.sh}(约 7 小时,单卡 3090)
+\item 渲染:\dat{./render\_finals.sh};曲线数据:解析 \dat{logs/train\_long.log}(本报告 \dat{doc/series.json})
+\item 全局设定:摩擦 $\mathcal{U}(0.9,1.4)$、4096 并行环境、checkpoint 每 50 迭代
+\item 本报告:\dat{cd doc \&\& xelatex main.tex}(两遍出目录)
+\end{enumerate}
+
+\vspace{0.2cm}
+\begin{center}\tiny 全部曲线与指标提取自真实训练日志 \dat{logs/train\_long.log}(77{,}000+ 迭代记录);流程图为 TikZ/pgfplots 矢量绘制,配色已适配黑白打印(线型+灰阶双通道编码)。\end{center}
+
+\end{document}
