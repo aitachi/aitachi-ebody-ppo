@@ -2,6 +2,31 @@
 
 **Unitree G1 humanoid learns 5 motor skills from scratch with PPO on GPU-parallel MuJoCo** — walking, backward walking, dancing, running, and fall-recovery get-up — built on [mjlab](https://github.com/mujocolab/mjlab) (MuJoCo-warp) + rsl-RL.
 
+## Robot demonstrations
+
+### Real robot
+
+Each GIF shows a 10-second excerpt. The MP4 links open the full recordings.
+
+| Robot demo 1 | Robot demo 2 |
+| :--: | :--: |
+| <img src="videos/real_robot_demo_01.gif" width="224" alt="Robot demo 1 preview"> | <img src="videos/real_robot_demo_02.gif" width="224" alt="Robot demo 2 preview"> |
+| [Full MP4](videos/real_robot_demo_01.mp4) | [Full MP4](videos/real_robot_demo_02.mp4) |
+
+### MuJoCo simulation
+
+Each GIF shows the full 8-second rollout.
+
+| Walking | Backward walking | Dancing |
+| :--: | :--: | :--: |
+| <img src="videos/walk_final.gif" width="352" alt="Walking preview"> | <img src="videos/backward_final.gif" width="352" alt="Backward walking preview"> | <img src="videos/dance_final.gif" width="352" alt="Dancing preview"> |
+| [Full MP4](videos/walk_final.mp4) | [Full MP4](videos/backward_final.mp4) | [Full MP4](videos/dance_final.mp4) |
+
+| Running | Fall recovery |
+| :--: | :--: |
+| <img src="videos/run_final.gif" width="352" alt="Running preview"> | <img src="videos/getup_final.gif" width="352" alt="Fall recovery preview"> |
+| [Full MP4](videos/run_final.mp4) | [Full MP4](videos/getup_final.mp4) |
+
 <p>
 <img src="docs/figures/training_curves.png" width="100%" alt="training curves"/>
 </p>
@@ -103,7 +128,7 @@ aitachi-ebody-ppo/
 │   ├── experiment_report.pdf   # 12-page full report (CN, vector, B&W-print)
 │   ├── main.tex                # report source (xelatex + TikZ/pgfplots)
 │   └── figures/*.png           # training curves / fix comparisons
-└── videos/                  # five 8-second final rollouts
+└── videos/                  # real-robot recordings, simulation rollouts, and GIF previews
 ```
 
 ## Quickstart
