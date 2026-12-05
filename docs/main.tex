@@ -146,7 +146,7 @@
 \node[mgr, above=0.55cm of mjwarp, xshift=-4.4cm, minimum width=2.9cm] (cmd) {命令管理器\\速度指令/相位时钟};
 \node[mgr, above=0.55cm of mjwarp, minimum width=2.9cm] (evt) {事件管理器\\域随机化(摩擦/推力/COM)};
 \node[mgr, above=0.55cm of mjwarp, xshift=4.4cm, minimum width=2.9cm] (sens) {传感器管理器\\IMU/接触/足高};
-\node[box, below=0.55cm of mjwarp, xshift=-4.4cm, minimum width=2.9cm] (obs) {观测管理器\\actor 97$\sim$99 维 / critic 特权};
+\node[box, below=0.55cm of mjwarp, xshift=-4.4cm, minimum width=2.9cm] (obs) {观测管理器\\actor 99$\sim$101 维 / critic 特权};
 \node[box, below=0.55cm of mjwarp, minimum width=2.9cm] (rwd) {奖励管理器\\$\sum_i w_i\, r_i(\cdot)\cdot\Delta t$};
 \node[box, below=0.55cm of mjwarp, xshift=4.4cm, minimum width=2.9cm] (term) {终止管理器\\超时/姿态/边界};
 \node[rl, below=0.7cm of rwd, minimum width=6.2cm] (vec) {\textbf{RslRlVecEnvWrapper} $\to$ \textbf{PPO (rsl-RL)}\\MLP 512$\times$256$\times$128 · GAE($\lambda$) · 自适应学习率};
@@ -263,7 +263,7 @@ r_t=\frac{\pi_\theta(\mathbf{a}_t|\mathbf{o}_t)}{\pi_{\theta_{\text{old}}}(\math
 舞蹈相位时钟(仅跳舞) & \dat{dance\_phase} & 2 & -- \\
 骨盆高度(仅站起) & \dat{pelvis\_height\_obs} & 1 & -- \\
 \midrule
-\multicolumn{3}{@{}l}{合计} & 走/退/跑 97;跳舞 99;站起 98 维 \\
+\multicolumn{3}{@{}l}{合计} & 走/退/跑 99;跳舞 101;站起 100 维 \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -752,6 +752,7 @@ tensorboard --logdir ~/Desktop/ppo/logs
 \end{itemize}
 
 \input{algorithm_comparison.tex}
+\input{training_workflow.tex}
 
 \appendix
 %=========================================================

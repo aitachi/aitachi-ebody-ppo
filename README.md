@@ -291,6 +291,12 @@ Dance choreography: `q_ref_j = q_def_j + A_j·sin(2πt/1.6s + φ_j)` with left/r
 - Training stack: [rsl-rl](https://github.com/leggedrobotics/rsl_rl), MuJoCo & mujoco-warp by Google DeepMind.
 - Custom tasks, scripts, report and figures produced in this project; checkpoints/videos are reproducible via the recorded configs in `logs/params/`.
 
+## Training workflow and code guide
+
+The Chinese textbook chapter traces observations and rewards through PPO, TD3 and SAC updates, parallel scheduling, independent evaluation and corrective training. It includes a TD3 reproduction command and a worked example of the SAC get-up evaluation. [Read the PDF](docs/experiment_report.pdf) · [Chapter source](docs/training_workflow.tex) · [Training and evaluation scripts](scripts/comparison)
+
+The [batch launcher](scripts/comparison/orchestration/run_g1_comparison_approved.sh) accepts the project root in `G1_EXPERIMENT_ROOT`. For the benchmark dance and get-up jobs, set `G1_TASK_OVERRIDE` to the V3 dance or V7 get-up ID listed above and `G1_REVIEW_PATH` to the accepted refinement marker. The [audit script](scripts/comparison/orchestration/audit.py) reads run progress and GPU samples from the comparison log directory.
+
 ## Video comparison gallery
 
 Each animation links to its source MP4. Short clips play in full. Longer recordings show about 10 seconds.

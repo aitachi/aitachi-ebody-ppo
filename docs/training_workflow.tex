@@ -1,0 +1,59 @@
+\section{从状态观测到动作验收：G1 训练实操}
+\subsection{一次控制步里发生了什么}
+以倒退为例，速度指令为 $-0.6$ m/s，若机器人此刻的机体系纵向速度为 $-0.4$ m/s，该步对速度误差的贡献就是 $0.2$ m/s。策略每隔 20 ms 读取一次观测，输出 29 个关节动作。环境裁剪动作，按关节的比例换算为位置目标，经物理仿真得到下一状态、奖励与终止标志。评估程序逐步累计绝对误差，先对每个回合取均值，再对回合取均值。
+
+前进和倒退的策略输入有 99 维。其中机体系线速度、角速度和重力投影共 9 维，关节相对位置、速度和上一动作共 $3\times29$ 维，速度指令占 3 维。踏步舞加入 \verb|dance_phase| 的正弦与余弦，形成 101 维观测。起身加入 \verb|pelvis_height_obs| 的骨盆高度，形成 100 维观测。仿真器还保存接触、足底间隙和根部世界坐标速度，奖励函数及评估器可直接读取。PPO 的价值网络可以使用 critic 观测组，本次 TD3、SAC 的双 Q 网络读取 actor 观测与动作。
+
+\begin{center}\small
+\begin{tabular}{@{}p{2.1cm}p{5.9cm}p{5.4cm}@{}}
+\toprule 任务 & 环境与奖励函数 & 如何判断动作学对了\\ \midrule
+走路、倒退 & \verb|walk_env_cfg|、\verb|backward_env_cfg| 设置不同符号的速度指令。速度跟踪奖励随指令和实测速度的差距变化。 & 用完整回合率和纵向速度 MAE 联合判断。走满 20 秒且回合 MAE 至多 0.30 m/s 才计成功。\\
+踏步舞 V3 & \verb|dance_rhythm| 跟踪关节编舞。\verb|dance_beat_alignment| 比较节拍期望、摆动脚高度与对侧脚支撑。 & 分别统计左右脚有效抬起次数。评估再检查骨盆高度、姿态和直立帧占比，排除倒地翻滚时的交替接触。\\
+贴地起身 V7 & \verb|floor_grounded_getup_env_cfg| 校正倒地重置高度；\verb|getup_launch_cost| 惩罚过高的上升速度和离地。原始动作裁剪到 $\pm3.25$。 & 同时检查站稳时长、峰值上升速度和最长失去支撑时长。取成功回合首次站稳时间衡量恢复速度。\\
+\bottomrule\end{tabular}\end{center}
+
+\subsection{同一条转移，三种更新方法}
+PPO 按当前策略收集 24 个控制步，用 GAE 估计优势，再用裁剪目标更新策略。4096 个环境每次合计 98\,304 步，611 次迭代合计 60\,063\,744 步。TD3 和 SAC 的 \verb|Replay| 在 GPU 上保存 $(o,a,r,o',d)$。每次采样小批次时，\verb|ObsNorm| 归一化观测，两个 \verb|QNet| 各自拟合目标。实现用 $1-d$ 屏蔽已结束回合的后续价值。
+
+TD3 的目标策略产生确定性动作，叠加裁剪后的平滑噪声。两个目标 Q 取小值，每两次价值更新才更新一次策略。SAC 从压缩高斯策略采样，在目标价值中加入熵项 $-\alpha\log\pi(a'|o')$，并学习温度 $\alpha$。日志中的 \verb|q_loss| 反映价值拟合误差，\verb|alpha| 记录 SAC 的探索温度。两者都需要结合独立回放解读。
+
+
+\textbf{脚本索引。} 从配置进入训练时，可按下列入口追踪一次运行。前四个文件在仓库的 \verb|scripts/comparison/|，后三个属于 Ubuntu 调度与报告工具。
+\begin{center}\small
+\begin{tabular}{@{}lp{8.0cm}@{}}
+\toprule 文件 & 职责与可观察输出\\ \midrule
+\verb|g1_ppo_experiment.py| & 加载注册的环境与 PPO 配置，运行 rollout、优势估计和更新，写模型及 TensorBoard 事件。\\
+\verb|g1_offpolicy_experiment.py| & 选择 TD3 或 SAC，维护经验回放、双 Q 网络和目标网络，写指标及策略权重。\\
+\verb|g1_evaluate.py| & \verb|load_policy| 恢复策略及归一化统计量；\verb|evaluate| 按任务计算指标并可选录制视频。\\
+\verb|g1_supported_bc.py| & 起身诊断用的行为克隆工具，从通过动作条件的轨迹提取监督样本。正式对照仍为三种强化学习算法。\\
+\verb|run_g1_comparison_approved.sh| & 等待动作精调验收，调度训练和多个检查点的独立评估，落盘阶段时间。\\
+\verb|audit.py| & \verb|inspect_run| 读取单组进度，\verb|audit| 汇总机器利用率和各组状态，追加巡检记录。\\
+\verb|make_comparison_figures.py| & 读取各阶段独立评估，生成固定预算曲线、结果表和修正运行汇总。\\
+\bottomrule\end{tabular}\end{center}
+
+\clearpage
+\subsection{从启动脚本追到归档结果}
+\begin{enumerate}
+\item \textbf{选择任务与预算。} 在 \verb|custom_tasks/config/g1/| 核对注册的任务名、重置、奖励和动作范围。初版五任务用 PPO 探索走、退、跑、舞和恢复；本轮固定预算对照覆盖走、退、踏步舞和贴地起身。舞蹈与起身先热启动精调，通过专项验收后才开始从头训练的对照。
+\item \textbf{分配机器并启动。} 本地 3090 执行四个 PPO 任务以及 TD3 前进、SAC 倒退。两台 3080 Ti 分担其余六组，51764 运行 SAC 前进、舞蹈、起身，14849 运行 TD3 倒退、舞蹈、起身。每组使用训练种子 42。机器分配及逐组起止时刻见 \verb|experiment_manifest.json|。
+\item \textbf{监控训练进度。} 调度脚本依次写入 \verb|started|、\verb|trained| 和 \verb|completed|。第二个标志表示训练循环结束，第三个标志表示该轮检查点评估结束。PPO 的 TensorBoard 事件记录各项奖励；离策略的 \verb|metrics.jsonl| 记录环境步数、梯度更新数、最近完整回合回报、损失和吞吐。五秒 GPU 采样与约十五分钟一次的巡检用于识别停滞。渲染和收尾阶段的利用率曾低于 90\%。
+\item \textbf{独立评估并复看视频。} \verb|g1_evaluate.py| 固定评估种子 2026，关闭观测扰动与外部推扰，每个并行环境只统计首回合。先读 64 个回合的 JSON，再用 MP4 核对脚是否真正离地、起身是否有手脚支撑。\verb|review.json| 保存这次回放的判断。舞蹈发现翻滚后，三种算法均按相同的直立条件重新评估。
+\item \textbf{修正并归档。} 初次未通过的九组保留原始指标，再用已验证的 PPO 策略热启动。接触任务的 TD3、SAC 以有界残差修正参考动作。最终保留 12 个算法与任务组合的代表回放，以及两段精调回放。每组只有一个训练种子，64 个评估回合反映同一策略的回合差异。
+\end{enumerate}
+
+\textbf{复现一个组合。} 在指定版本的 mjlab 中安装仓库的自定义任务，把
+\verb|scripts/comparison/| 下的 Python 文件复制到 mjlab 的 \verb|scripts/|。
+下例从 mjlab 根目录启动一次 TD3 倒退训练；最后一行使用训练器生成的最终策略评估。使用同一任务做 SAC 时将算法参数改为 \verb|sac|。
+\begin{lstlisting}[language=bash]
+task=Custom-Backward-Flat-Unitree-G1
+uv run python scripts/g1_offpolicy_experiment.py --task "$task" \
+  --algo td3 --num-envs 4096 --total-steps 60063744 \
+  --seed 42 --log-root ./runs/td3-backward
+ck=$(find ./runs/td3-backward -name final.pt -print -quit)
+uv run python scripts/g1_evaluate.py --task "$task" --algo td3 \
+  --checkpoint "$ck" --episodes 64 --seed 2026 --output ./eval.json
+\end{lstlisting}
+
+\textbf{读一次验收记录。} SAC 起身的修正策略在代表回放配套评估中，59/64 回合满足贴地条件，54/64 同时完成贴地起身并站稳，成功回合平均用时 2.95 秒。前进、倒退和舞蹈的最终策略在各自的 64 回合评估中均通过全部回合。首轮从头训练只通过了 PPO 前进、倒退和舞蹈。修正策略的结果不能用于估算从头训练的样本效率。
+
+\textbf{查找实物。} GitHub 的 \verb|logs/algorithm_comparison/| 收录日志、评估和回放审核，\verb|videos/algorithm_comparison/| 收录成功与失败录像。Ubuntu 项目根目录为桌面的 \verb|ppo/|；\verb|logs/remote_51764/| 和 \verb|logs/remote_14849/| 分别保存额外舞蹈、爬起补训日志，这两批日志独立于固定预算结果表。两台机器的脚本和日志已按内容校验，归档时均无 GPU 计算进程。
