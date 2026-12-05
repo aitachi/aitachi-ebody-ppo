@@ -5,6 +5,7 @@
 \setCJKmainfont{Noto Sans CJK SC}[BoldFont={Noto Sans CJK SC Bold}]
 \setCJKsansfont{Noto Sans CJK SC}[BoldFont={Noto Sans CJK SC Bold}]
 \setCJKmonofont{Noto Sans CJK SC}[BoldFont={Noto Sans CJK SC Bold}]
+\xeCJKDeclareCharClass{CJK}{"2460 -> "2473}
 \usepackage{amsmath,amssymb,graphicx}
 \usepackage{tikz}
 \usetikzlibrary{arrows.meta,positioning,shapes.geometric,calc}
@@ -753,6 +754,7 @@ tensorboard --logdir ~/Desktop/ppo/logs
 
 \input{algorithm_comparison.tex}
 \input{training_workflow.tex}
+\input{knowledge_reward.tex}
 
 \appendix
 %=========================================================

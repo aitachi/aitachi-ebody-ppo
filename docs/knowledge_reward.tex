@@ -1,0 +1,262 @@
+\section{知识图谱、流程与奖励函数设计落地}
+\label{sec:knowledge-reward}
+本节把补充的训练脚本、三机日志与验收记录整合成三张图(全景知识图谱、训练验收流程、奖励落地流程)与四张表(记录文件速查、三机十二组分配、奖励版本谱系、梯度自检清单),回答两个问题:\textbf{训练体系长什么样、每样东西放在哪};\textbf{奖励函数怎么设计、怎么落到配置与代码}。
+
+\subsection{全景知识图谱:从配置到归档}
+\begin{figure}[h]\centering
+\begin{tikzpicture}[
+  font=\tiny, node distance=0.32cm,
+  asset/.style={draw=black!80, fill=black!4, rounded corners=2pt, minimum height=0.62cm, align=center},
+  train/.style={draw=black!80, fill=black!10, rounded corners=2pt, minimum height=0.62cm, align=center},
+  rec/.style={draw=black!70, fill=white, rounded corners=2pt, minimum height=0.55cm, align=center},
+  acc/.style={draw=black!80, fill=black!16, rounded corners=2pt, minimum height=0.62cm, align=center},
+  arch/.style={draw=black!80, fill=black!6, rounded corners=2pt, minimum height=0.62cm, align=center},
+  arr/.style={-{Stealth[length=1.6mm]}, black!70, thick},
+  lab/.style={black!50, font=\tiny\bfseries}]
+% ---- 资产层 ----
+\node[asset, minimum width=4.55cm] (cfg) {\textbf{任务配置} \verb|custom_tasks/config/g1/env_cfgs.py|\\奖励/重置/课程/动作限幅的\textbf{版本函数谱系}};
+\node[asset, right=0.25cm of cfg, minimum width=4.35cm] (rwd) {\textbf{奖励实现} \verb|custom_tasks/mdp/rewards.py|\\类式奖励+张量解析(\verb|resolve_to_tensor|)};
+\node[asset, right=0.25cm of rwd, minimum width=4.35cm] (scr) {\textbf{实验脚本} \verb|scripts/comparison/|\\PPO/离策略/评估/行为克隆 四入口};
+% ---- 训练层 ----
+\node[train, below=0.5cm of cfg.south, anchor=north, minimum width=4.55cm, xshift=-0.0cm] (m0) {\textbf{本地 RTX 3090}\\PPO$\times$4 + TD3前进 + SAC倒退};
+\node[train, below=0.5cm of rwd.south, anchor=north, minimum width=4.35cm] (m1) {\textbf{远端 51764 (3080 Ti)}\\SAC 前进/舞蹈/起身};
+\node[train, below=0.5cm of scr.south, anchor=north, minimum width=4.35cm] (m2) {\textbf{远端 14849 (3080 Ti)}\\TD3 倒退/舞蹈/起身};
+% ---- 记录层 ----
+\node[rec, below=0.5cm of m0.south, anchor=north, minimum width=4.55cm] (tb) {TensorBoard 事件(\verb|Episode_Reward/*| 等)};
+\node[rec, below=0.5cm of m1.south, anchor=north, minimum width=4.35cm] (mj) {\verb|metrics.jsonl|:步数/更新数/回报/\verb|q_loss|/\verb|alpha|/吞吐};
+\node[rec, below=0.5cm of m2.south, anchor=north, minimum width=4.35cm] (lg) {\verb|train_long.log|(本地) · \verb|audit.jsonl| 巡检};
+% ---- 验收层 ----
+\node[acc, below=0.55cm of mj.south, anchor=north, minimum width=6.9cm] (ev) {\textbf{独立评估} \verb|g1_evaluate.py|:种子 2026 · 64 回合 · 关噪声/推扰 · 只统计首回合};
+\node[acc, below=0.28cm of ev.south, anchor=north, minimum width=6.9cm] (gate) {\textbf{指标门禁} + \textbf{MP4 逐帧回看} $\to$ \verb|review.json|(成功与失败录像都留)};
+% ---- 归档层 ----
+\node[arch, below=0.55cm of gate.south, anchor=north, minimum width=9.2cm] (arc) {\textbf{归档与同步}:\verb|logs/algorithm_comparison/|(12 组日志+评估+审核) · \verb|logs/remote_51764|/\verb|remote_14849|(补训) · \verb|sync-verification.json|(rsync 校验差异=0) · GitHub};
+% ---- 边 ----
+\draw[arr] (cfg.south) -- (m0.north); \draw[arr] (rwd.south) -- (m1.north); \draw[arr] (scr.south) -- (m2.north);
+\draw[arr] (m0.south) -- (tb.north); \draw[arr] (m1.south) -- (mj.north); \draw[arr] (m2.south) -- (lg.north);
+\draw[arr] (tb.south) -- ++(0,-0.18) -| ([xshift=-2.6cm]ev.north); \draw[arr] (mj.south) -- (ev.north);
+\draw[arr] (lg.south) -- ++(0,-0.18) -| ([xshift=2.6cm]ev.north);
+\draw[arr] (ev) -- (gate); \draw[arr] (gate) -- (arc);
+\draw[arr, dashed] (gate.east) -- ++(0.55,0) |- node[right, font=\tiny, black!60] {失败修正} ($(m2.east)+(0.0,0.0)$);
+\node[lab] at ($(cfg.north)+(0,0.18)$) {资产层}; \node[lab] at ($(m0.north)+(0,1.02)$) {训练层};
+\node[lab] at ($(tb.north)+(0,0.18)$) {记录层}; \node[lab] at ($(ev.west)+(0,0.75)$) {验收层}; \node[lab] at ($(arc.south west)+(0,-0.16)$) {归档层};
+\end{tikzpicture}
+\caption{G1 训练体系全景知识图谱:资产(配置/奖励实现/脚本)$\to$三机训练$\to$三类记录$\to$独立评估与门禁$\to$归档同步。虚线为失败修正回路:未过门禁$\to$修正(热启动/残差/重置校正)$\to$重训}
+\end{figure}
+
+\noindent\textbf{记录文件速查}(去哪找证据):
+\begin{center}\small
+\begin{tabular}{@{}p{4.35cm}p{4.4cm}p{4.9cm}@{}}
+\toprule 文件 & 位置 & 判读要点\\ \midrule
+TensorBoard 事件 & \verb|logs/<task>/<时间戳>/| & PPO 分项奖励曲线;\S6 的字段语义表\\
+\verb|metrics.jsonl| & 各 run 目录 & 离策略:环境步/更新数/最近回合回报/\verb|q_loss|/\verb|alpha|/吞吐,配独立回放解读\\
+\verb|train_long.log| & \verb|logs/| & 本地全部训练串行日志(77{,}000+ 迭代),曲线数据源\\
+\verb|audit.jsonl| & \verb|logs/algorithm_comparison/| & 每 15 分钟巡检:机器利用率与各组状态\\
+\verb|experiment_manifest.json| & 同上 & 机器分配、逐组起止时刻、调度阶段\\
+64 回合评估 JSON & 同上 & 种子 2026 独立评估,回合级指标明细\\
+\verb|review.json| & 同上 & MP4 回放的逐帧人工/视觉判读结论\\
+\verb|sync-verification.json| & \verb|.../remote_archive/| & 两台远端 rsync 校验差异=0、GPU 进程=0 的归档凭证\\
+\bottomrule\end{tabular}\end{center}
+
+\subsection{训练—评估—验收全流程图}
+\begin{figure}[h]\centering
+\begin{tikzpicture}[
+  font=\tiny, node distance=0.3cm,
+  stp/.style={draw=black!80, fill=black!5, rounded corners=2pt, minimum width=2.6cm, minimum height=0.95cm, align=center},
+  dec/.style={draw=black!80, fill=white, rounded corners=2pt, minimum width=2.2cm, minimum height=0.95cm, align=center},
+  fix/.style={draw=black!80, fill=black!14, rounded corners=2pt, minimum width=2.6cm, minimum height=0.95cm, align=center},
+  arr/.style={-{Stealth[length=1.8mm]}, thick, black!70}]
+\node[stp] (s1) {\textbf{① 任务合同}\\验收指标量化\\(\S\ref{sec:algo-comparison})};
+\node[stp, right=0.35cm of s1] (s2) {\textbf{② 配置注册}\\\verb|env_cfgs.py| 版本函数\\动作限幅/重置/奖励};
+\node[stp, right=0.35cm of s2] (s3) {\textbf{③ 分配启动}\\调度脚本写 \verb|started|\\种子 42 · 4096 envs};
+\node[stp, right=0.35cm of s3] (s4) {\textbf{④ 训练监控}\\GPU 5s 采样 + 15min 巡检\\\verb|trained| 标志};
+\node[stp, below=0.4cm of s4] (s5) {\textbf{⑤ 独立评估}\\\verb|g1_evaluate.py|\\种子 2026 · 64 回合\\写 \verb|completed|};
+\node[dec, left=0.35cm of s5] (gate) {\textbf{⑥ 门禁判定}\\指标达标?\\回放正常?};
+\node[fix, left=0.35cm of gate] (s7) {\textbf{⑦ 修正重训}\\热启动精调/有界残差\\/重置几何校正};
+\node[stp, below=0.4cm of gate] (s8) {\textbf{⑧ 归档}\\12 组代表回放 + 失败录像\\原始指标全部保留};
+\node[stp, below=0.4cm of s7] (s9) {\textbf{⑨ 同步校验}\\rsync 差异=0 · GPU 进程=0\\GitHub 提交};
+\draw[arr] (s1) -- (s2); \draw[arr] (s2) -- (s3); \draw[arr] (s3) -- (s4);
+\draw[arr] (s4) -- (s5); \draw[arr] (s5) -- (gate);
+\draw[arr] (gate) -- node[above, font=\tiny]{未过} (s7);
+\draw[arr] (s7.north) -- ++(0,0.32) -| node[above, font=\tiny, pos=0.28]{回到训练} (s4.west);
+\draw[arr] (gate) -- node[right, font=\tiny]{通过} (s8);
+\draw[arr] (s8) -- (s9);
+\end{tikzpicture}
+\caption{从任务合同到归档校验的九步闭环;状态标志 \texttt{started}$\to$\texttt{trained}$\to$\texttt{completed} 分别标记启动、训练循环结束、检查点评估结束}
+\end{figure}
+
+\noindent\textbf{三机十二组分配与结果梳理}(固定预算 6006 万步/组,种子 42):
+\begin{center}\small
+\begin{tabular}{@{}lllll@{}}
+\toprule 任务 & PPO & TD3 & SAC & 结果口径\\ \midrule
+前进 & 本地 3090 & 本地 3090 & 远端 51764 & PPO 从头通过;TD3/SAC 修正后通过\\
+倒退 & 本地 3090 & 远端 14849 & 本地 3090 & PPO 从头通过;TD3/SAC 修正后通过\\
+舞蹈(踏步 V3) & 本地 3090 & 远端 14849 & 远端 51764 & PPO 从头通过(93.9\% 相位匹配);TD3/SAC 修正后通过\\
+起身(贴地 V7) & 本地 3090 & 远端 14849 & 远端 51764 & 三种算法均经热启动+残差修正通过\\
+\bottomrule\end{tabular}\end{center}
+\noindent\textbf{三条修正路径的适用症}:(1) \textbf{热启动精调}——奖励结构不变、行为退化(舞蹈旧策略抬脚数为 0);(2) \textbf{有界残差修正}——接触任务离策略算法直接输出不稳,改为在已验证参考策略周围学习残差;(3) \textbf{重置几何校正}——初始位姿穿模弹飞(旧重置 9/16 回合前 0.2s 峰值速度,\verb|floor_clearance_reset| 校正后 0/16,贴地成功 0/16$\to$5/16)。修正结果\textbf{不得}用于估算从头训练的样本效率——热启动数据一律单列。
+
+\subsection{奖励函数如何设计:七步法}
+设计不是``拍权重'',而是把\textbf{任务合同}翻译成\textbf{处处有梯度的学习信号},再用闭环证据逐步收紧:
+\begin{enumerate}[leftmargin=1.6em]
+\item \textbf{任务合同先行}:先写出可测量的成功判据(速度 MAE$\le$0.30 m/s、左右脚各 $\ge$3 次有效抬脚、站稳 $\ge$1 s、峰值上升速度 $\le$1.5 m/s)。合同决定验收,验收反推奖励——而不是先训完再想怎么验收。
+\item \textbf{结构复用优先}:速度任务整套复用官方已验证奖励只改指令域;起身 v3 直接移植 HoST。自研结构是最后手段,且优先``稠密骨架 + 已发表塑形项''。
+\item \textbf{稠密优先}:奖励在任务\textbf{起点}必须非零(本项目最佳实践:0.7 线性 + 0.3 指数核;\verb|getup_supported_progress| 用 $(z-0.28)/0.38$ 的过渡项乘``慢上升''核乘``有支撑''指示,让每个中间相位都有分可拿)。
+\item \textbf{课程化解耦}:目标跨度大就分段(跑步 0.8$\to$2.5 m/s 三段;辅助上拉力 150N$\to$线性退零),阈值按``子技能收敛所需步数''定。
+\item \textbf{观测完整性}:奖励依赖的状态必须可观测(相位时钟之于编舞、骨盆高度之于起身),否则 POMDP 下最优策略不可实现。
+\item \textbf{权重·量纲·门控}:全部奖励 $\Delta t$ 缩放使累计回报与回合时长无关;门控项(指令速度、骨盆高度阈值)让同一结构服务多任务;约束类权重按违反程度收紧(起身发射代价 $-6\to-8\to-16$)。
+\item \textbf{闭环验收}:分项日志(\S6 三维度:活着吗/在做任务吗/为什么结束)$\to$ 独立评估(固定种子 64 回合)$\to$ MP4 逐帧回看;口径必须统一(舞蹈接触节拍分曾奖励地面翻滚,三算法全部检查点按直立门控重评后才入表)。
+\end{enumerate}
+
+\subsection{第一次怎么设计:从零写出 v1 的思考过程}
+冷启动时最容易犯的错是``凭感觉堆项''。正确顺序是把\textbf{任务合同}机械地翻译成奖励,每一项都能回答``为什么存在、为什么是这个形式、为什么是这个权重'':
+
+\textbf{第一步:把合同拆成一句话的子目标}。走路 = ``以指令速度平移且不摔'';拆出三个可测量子目标:速度跟踪、保持直立、动作可行。起身的合同``3 秒内从躺地到完全站立''拆出:骨盆升高、躯干转正、姿态可部署。\textbf{拆不出来的子目标就不该有奖励项}——这是防止奖励项膨胀的第一道闸。
+
+\textbf{第二步:按四类角色分配项}(主目标 / 姿态先验 / 正则 / 约束):
+\begin{center}\small
+\begin{tabular}{@{}p{2.1cm}p{3.6cm}p{3.5cm}p{3.4cm}@{}}
+\toprule 角色 & 功能 & 本项目实例(速度任务) & 权重量级\\ \midrule
+主目标 & 直接度量合同 & 线/角速度跟踪 $\exp(-e^2/\sigma^2)$ & $+2.0$(占总分约 1/3)\\
+姿态先验 & ``像人''的软约束 & 躯干直立、分关节姿态 & $+1.0$ 各一项\\
+正则 & 平滑/安全/可部署 & 动作变化率、角动量、关节限位 & $-0.02\sim-0.1$\\
+约束 & 硬性红线 & 自碰撞、足底过高、打滑(门控) & $-1.0\sim-2.0$\\
+\bottomrule\end{tabular}\end{center}
+量级口诀:\textbf{主目标拿大头,先验做扶手,正则轻拉,约束重罚}——主目标约占总分三分之一,任何正则项单次违反的代价都不应超过一步主目标收益,否则策略会``为了不违反而什么都不做''。
+
+\textbf{第三步:给每一项选函数形式}——选择依据是``梯度行为''而非习惯:$\exp(-e^2/\sigma^2)$ 在目标附近精修、远处梯度趋零(适合\textbf{接近达标}的量);线性/clip 项处处有梯度但无终点聚焦(适合\textbf{从零推进}的量);指示项只做红线。同一个``高度''目标,躺地起步就该用线性(0.7),收尾精修才用指数(0.3)——这就是 0.7+0.3 混合的由来。
+
+\textbf{第四步:定 $\sigma$ 与权重,用``一秒估值''校验}。$\sigma$ 取``合同允许误差的 1$\sim$2 倍'':走路合同 MAE $\le$0.30 m/s $\Rightarrow$ 跟踪核 $\sigma{=}0.5$(单步误差量级)。权重先用上表量级填,再按``每类每秒贡献''在纸上加总一遍:如果删掉主目标项总分只降 10\%,说明权重失衡。
+
+\textbf{统计:训练时看什么数}。v1 跑起来后,每迭代的统计量就是设计的``体温表'':
+\begin{center}\small
+\begin{tabular}{@{}p{3.5cm}p{4.2cm}p{5.0cm}@{}}
+\toprule 统计量 & 健康形态 & 异常形态与第一步动作\\ \midrule
+回合长度 & 稳步上升至 $>$950 & 停在低位$\to$先排除训练量不足(30000 步必摔属正常)\\
+主目标分项 & 持续上升 & 长期 $\approx$0$\to$查起点梯度(见诊断链)\\
+正则分项 & 小幅负值稳定 & 越来越负$\to$策略在``买''正则之外的收益,查权重失衡\\
+终止原因分布 & 从 \verb|fell_over| 过渡到超时 & 满 表 \verb|fell_over|$\to$还在随机阶段\\
+策略熵/$\sigma$ & 缓慢收缩 & 骤降$\to$早熟;不降$\to$欠收敛\\
+\bottomrule\end{tabular}\end{center}
+口径提醒:曲线是\textbf{每秒贡献}($\Delta t$ 缩放),跨任务比绝对回报无意义,只比归一化专项指标(编舞 $x/4$、高度 $x/3.5$、速度用 m/s 误差)。
+
+\subsection{出问题怎么改进:五问诊断链与真实思考过程}
+指标异常时,按固定顺序问五个问题,避免``直接调权重碰运气'':
+\begin{enumerate}[leftmargin=1.6em]
+\item \textbf{训练量够吗?}(回合仍短、全 \verb|fell_over| $\Rightarrow$ 扩量,与奖励无关)
+\item \textbf{信号到了吗?}(主目标分项 $\approx$0 且不涨 $\Rightarrow$ 奖励形状问题:起点梯度消失)
+\item \textbf{信号对吗?}(分项在涨但专项指标不涨 $\Rightarrow$ 奖励被``骗'':口径或门控漏洞)
+\item \textbf{信号够强吗?}(分项涨到平台、离达标差一步 $\Rightarrow$ 权重差/探索缺口:局部最优)
+\item \textbf{观测支持吗?}(奖励依赖的状态 actor 看不到 $\Rightarrow$ POMDP,先补观测再谈奖励)
+\end{enumerate}
+
+\noindent\textbf{四个真实案例的完整思考链}(症状$\to$数$\to$假设$\to$改$\to$验):
+\begin{center}\small
+\begin{tabular}{@{}p{3.4cm}p{3.0cm}p{3.6cm}p{3.3cm}@{}}
+\toprule 症状 & 先看的数 & 根因假设$\to$最小改动 & 预测与实测\\ \midrule
+跑步``回合 990 但纹丝不动'' & 跟踪分项 0.03、误差 4.8 & 二问:$\exp(-2^2/0.5)\approx10^{-7}$,梯度为零,只有``站直''有分$\to$课程压误差 + $\sigma$ 放宽 & 误差 1.95$\to$0.23 m/s\\
+站起 636 迭代奖励 0.009 & 高度分项几乎为零 & 二问:躺地离目标 0.55m,$\exp$ 核无梯度$\to$0.7 线性 + 补高度观测 & 分项 0.009$\to$1.55(50$\times$)\\
+站起收敛半蹲不再进步 & 高度 1.27 平台;四种加压全失败 & 四问:最后伸膝难度 $>$ 奖励差,加压只会引入新漏洞$\to$借 HoST 辅助力让策略\textbf{先体验站立}再退火 & 1.27$\to$3.33/3.5\\
+舞蹈初评``相位 93.9\%''但回放翻滚 & 直立帧占比、接触录像 & 三问:节拍分可被地面翻滚骗取$\to$加直立门控,\textbf{三算法全部检查点统一重评} & 口径统一后入表\\
+\bottomrule\end{tabular}\end{center}
+\noindent\textbf{思考过程的元规则}:每次只改一个变量并\textbf{先写下预测}(``改 $\sigma$ 后 300 迭代内分项应过 0.3''),预测不中说明根因假设错了,回退重来;失败的尝试(四种加压)全部保留在日志里,它们与成功版本共同构成谱系——\verb|env_cfgs.py| 的版本函数链就是这条思考链的可执行存档。
+
+\subsection{奖励函数如何落地:从流程到配置}
+\begin{figure}[h]\centering
+\begin{tikzpicture}[
+  font=\tiny, node distance=0.28cm,
+  stp/.style={draw=black!80, fill=black!5, rounded corners=2pt, minimum width=2.35cm, minimum height=0.9cm, align=center},
+  dec/.style={draw=black!80, fill=white, rounded corners=2pt, minimum width=2.35cm, minimum height=0.9cm, align=center},
+  arr/.style={-{Stealth[length=1.8mm]}, thick, black!70}]
+\node[stp] (a) {\textbf{写合同}\\成功判据量化\\(可测指标)};
+\node[stp, right=0.3cm of a] (b) {\textbf{列奖励草案}\\主目标/姿态先验\\/正则/约束四大类};
+\node[stp, right=0.3cm of b] (c) {\textbf{落配置}\\\verb|env_cfgs.py| 权重一行\\零环境代码改动};
+\node[stp, right=0.3cm of c] (d) {\textbf{梯度自检}\\起点奖励$>$0?\\分项可观测?};
+\node[dec, below=0.38cm of d] (e) {\textbf{30000 步冒烟}\\流程通/不崩溃\\(此时必有摔倒,正常)};
+\node[dec, left=0.3cm of e] (f) {\textbf{长训练}\\看分项日志\\与专项指标};
+\node[dec, left=0.3cm of f] (g) {\textbf{诊断局部最优}\\稳定$\neq$会做任务\\(回合满分+专项$\approx$0)};
+\node[stp, below=0.38cm of g] (h) {\textbf{改形状再训}\\稠密化/课程化\\/辅助力/补观测};
+\node[stp, left=0.3cm of h] (i) {\textbf{独立评估}\\64 回合固定种子\\+ MP4 回看};
+\node[stp, left=0.3cm of i] (j) {\textbf{固化}\\提交版本函数与\\权重到仓库};
+\draw[arr] (a)--(b); \draw[arr] (b)--(c); \draw[arr] (c)--(d); \draw[arr] (d)--(e);
+\draw[arr] (e)--(f); \draw[arr] (f)--(g); \draw[arr] (g)--(h);
+\draw[arr] (h.north) -- ++(0,0.3) -| node[above, font=\tiny, pos=0.3]{迭代} (f.north);
+\draw[arr] (g.south) -- ++(0,-0.3) -| node[below, font=\tiny, pos=0.25]{正常收敛} (i.south);
+\draw[arr] (i)--(j);
+\end{tikzpicture}
+\caption{奖励落地十步:Manager-Based 架构保证``改一个奖励项 = 配置字典改一行权重'',五次奖励迭代均未触碰环境代码}
+\end{figure}
+
+\noindent\textbf{本项目奖励版本谱系}(配置函数即版本,\verb|env_cfgs.py| 中可逐级追溯):
+\begin{center}\small
+\begin{tabular}{@{}p{2.55cm}p{3.3cm}p{4.2cm}p{3.6cm}@{}}
+\toprule 版本(配置函数) & 相对上一版的改动 & 动机(症状$\to$根因) & 验证结果\\ \midrule
+舞蹈 v1 \verb|dance_env_cfg| & 编舞奖励 $w{=}4$ + 相位时钟观测 & 关节正弦编舞可微、免动捕 & 编舞 95\%,但双脚无交替抬脚\\
+舞蹈 v2 \verb|stepping_dance| & +\verb|dance_steps| $w{=}5$(8 cm 摆动目标,膝/踝加幅度);\verb|foot_clearance|清零 & 想要``真的在踏步'' & 有抬脚但节拍与支撑混乱\\
+舞蹈 v3a \verb|balanced_stepping| & \verb|dance_steps|$\to$\verb|dance_contact_tracking| $w{=}8$,编舞降至 2;移除推扰 & 支撑/摆动要各自计分 & 接触相位 93.9\%,但初评曾奖励翻滚\\
+舞蹈 v3b \verb|aligned_dance| & $\to$\verb|dance_beat_alignment| $w{=}8$:节拍期望$\times$有效抬脚$\times$支撑姿态三分量 & 消除``地面翻滚骗分'',口径统一 & 64 回合全过,直立门控后入表\\
+起身 v3 \verb|grounded_getup| & +\verb|getup_launch_cost| $w{=}-6$(上升$>$0.9 m/s 平方惩罚 + 离地指示) & 弹射式起身不可用于真机 & 消除 ballistic 起身\\
+起身 v7a \verb|floor_grounded| & 重置换 \verb|floor_clearance_reset|;发射代价 $-8$、阈值 0.7 & 初始穿模弹飞(9/16 回合前 0.2s 峰值) & 贴地成功 0/16$\to$5/16\\
+起身 v7b \verb|supported_getup| & 发射代价 $-16$ + \verb|getup_supported_progress| $w{=}4$(有支撑慢速上升才得分) & ``有约束没奖励''$\to$约束与引导配对 & TD3/SAC 修正后 52--53/64 过线\\
+\bottomrule\end{tabular}\end{center}
+
+\noindent\textbf{两个``新约束奖励''的数学形式}(落地时写进 \verb|rewards.py|):
+{\small
+\begin{equation}
+r_{\text{launch}} = -\big[\max(0,\,v_z - v_{\max})\big]^2 - \mathbb{1}\{\text{无支撑} \wedge z>0.28\},
+\qquad
+r_{\text{prog}} = \text{clip}\big(\tfrac{z-0.28}{0.38},0,1\big)\cdot e^{-(v_z/0.75)^2}\cdot \mathbb{1}\{\text{有支撑}\}
+\end{equation}
+\begin{equation}
+r_{\text{beat}} = \sum_{f}\mathbb{1}[f\text{ 应摆}]\big(0.6\,\text{clip}\big(\tfrac{h_f-0.01}{0.07}\big)+0.4\,\mathbb{1}\{h_f{>}0.035 \wedge \text{离地} \wedge \text{对侧支撑}\}\big) + 0.4\,\overline{\text{支撑}} + 0.8\,\mathbb{1}\{\text{节拍匹配}\}
+\end{equation}
+}
+要点:\textbf{约束与引导必须配对}(只罚不奖 $\Rightarrow$ 策略学会趴着不动);\textbf{门控条件覆盖全部``未达标''状态}(与 HoST 辅助力的教训同源);三分量奖励逐项可在日志中对账。
+
+\subsection{梯度自检清单(动手前逐条打勾)}
+\begin{enumerate}[leftmargin=1.6em]
+\item 任务起点的奖励值是否 $>0$ 且对``更接近目标''单调?(躺地时 $\exp$ 核 $\approx10^{-6}$ 即红灯)
+\item 奖励依赖的每个状态是否都在 actor 观测里?(相位、高度、接触)
+\item 分项日志是否逐项可见?(\verb|Episode_Reward/*| 或 \verb|metrics.jsonl|)
+\item 累计口径还是均值口径?(\verb|error_vel_xy| 是累计量 $\approx2.5\times$ 平均误差)
+\item 门控阈值是否覆盖所有未达标状态?会不会在中途提前关断?
+\item 约束惩罚是否配了对偶引导奖励?
+\item 验收是否``指标 + 视频''双保险,口径与既有基线校准?
+\end{enumerate}
+
+\subsection{与 ROS2 的关系:训练侧与部署侧如何协调}
+本项目(mjlab + PPO/TD3/SAC)是\textbf{训练侧}:在 GPU 并行仿真里学会策略,交付物止步于 \verb|.onnx| 策略与观测归一化统计——仓库里没有一行 ROS2 代码,这是刻意分工。\textbf{ROS2 是部署侧}:真机上的节点/话题/DDS 通信、\verb|ros2_control| 实时控制环与 MoveIt~2 运动规划(同一栈亦运行于 Unitree G1 等人形机器人,详见配套《ROS2 中文教材》案例二)。两侧靠一个\textbf{极窄的交接面}协调:
+
+\begin{figure}[h]\centering
+\begin{tikzpicture}[
+  font=\tiny, node distance=0.3cm,
+  simb/.style={draw=black!80, fill=black!8, rounded corners=2pt, minimum width=3.1cm, minimum height=0.85cm, align=center},
+  rosb/.style={draw=black!80, fill=white, rounded corners=2pt, minimum width=3.1cm, minimum height=0.85cm, align=center},
+  hand/.style={draw=black!80, fill=black!16, rounded corners=2pt, minimum width=3.4cm, minimum height=1.15cm, align=center},
+  arr/.style={-{Stealth[length=1.8mm]}, thick, black!70}]
+\node[hand] (if) {\textbf{交接面(唯二交接物)}\\\verb|policy.onnx|(仅 actor) + 归一化统计\\50\,Hz 位置目标协议};
+\node[simb, above=0.55cm of if, xshift=-1.1cm] (train) {\textbf{仿真训练侧(本项目)}\\mjlab · 4096 世界 · PPO/TD3/SAC\\域随机化 · 课程 · 门禁验收};
+\node[rosb, above=0.55cm of if, xshift=3.6cm] (sense) {\textbf{感知接入}\\传感器话题/TF2\\IMU·编码器$\to$观测向量};
+\node[rosb, below=0.55cm of if, xshift=-1.1cm] (ctrl) {\textbf{ros2\_control 实时控制环}\\controller\_manager@高频率\\位置目标$\to$电机电流};
+\node[rosb, below=0.55cm of if, xshift=3.6cm] (plan) {\textbf{高层编排}\\MoveIt~2 / Nav2 / Launch\\速度与任务指令};
+\node[rosb, below=0.5cm of ctrl, minimum width=3.1cm] (qos) {QoS·时间戳·生命周期节点\\(数据新鲜度与安全降速)};
+\draw[arr] (train) -- node[left, font=\tiny]{导出} (if);
+\draw[arr] (sense) -- node[right, font=\tiny, pos=0.35]{观测} (if);
+\draw[arr] (if) -- node[right, font=\tiny, pos=0.35]{动作} (ctrl);
+\draw[arr] (plan) -- node[right, font=\tiny]{指令} (sense);
+\draw[arr] (ctrl) -- (qos);
+\end{tikzpicture}
+\caption{训练侧(mjlab/PPO)与部署侧(ROS2)的协调:仿真只交付 ONNX 策略与归一化统计;真机上 ROS2 负责感知接入、高层编排与实时控制环}
+\end{figure}
+
+\noindent\textbf{本项目为这个交接面预置的 Sim2Real 设计,逐一对应 ROS2 侧的协调机制}:
+\begin{center}\small
+\begin{tabular}{@{}p{4.6cm}p{4.9cm}@{}}
+\toprule 训练侧设计(本项目) & 部署侧对应(ROS2)\\ \midrule
+非对称 actor--critic,仅导出 actor(\verb|.onnx|) & 推理节点无需特权信息,观测向量直接来自传感器话题/TF2\\
+50\,Hz 决策 + 关节位置目标 $0.5\mathbf{a}+q_{\text{def}}$ & 与 \verb|ros2_control| 位置控制器及 G1 执行器位置环带宽对齐;高频率电流环由 controller\_manager 承担\\
+观测噪声与真实 IMU/编码器同量级 & 传感器话题的噪声/延迟在训练中已被``内建容忍'',降低 QoS 抖动敏感\\
+域随机化(摩擦/COM/推扰) & 吸收真机标定残差;策略不依赖单一精确模型\\
+确定性评估(\verb|play| 关噪声/推扰) & 部署形态的性能下界,对应真机上``无扰运行''的预期行为\\
+速度指令 $(v_x,v_y,\omega_z)$ & 高层节点(MoveIt~2/Nav2/遥控)以话题下发同一语义的指令\\
+\bottomrule\end{tabular}\end{center}
+\noindent\textbf{协调的关键认识}:两侧\textbf{不共享代码,只共享协议}——观测布局(99$\sim$101 维)、动作缩放与 50\,Hz 节拍就是全部接口契约;改任何一侧都必须保住这份契约(这正是 \S3 观测空间表逐维列出噪声与维数的原因)。真机侧的组件编排、实时性保障与安全降速机制,见《ROS2 中文教材》第一部分(节点/话题/DDS/QoS/执行器/生命周期)与案例二(\verb|ros2_control| 控制环如何协调)。

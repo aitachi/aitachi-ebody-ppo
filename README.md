@@ -295,6 +295,18 @@ Dance choreography: `q_ref_j = q_def_j + A_j·sin(2πt/1.6s + φ_j)` with left/r
 
 The Chinese textbook chapter traces observations and rewards through PPO, TD3 and SAC updates, parallel scheduling, independent evaluation and corrective training. It includes a TD3 reproduction command and a worked example of the SAC get-up evaluation. [Read the PDF](docs/experiment_report.pdf) · [Chapter source](docs/training_workflow.tex) · [Training and evaluation scripts](scripts/comparison)
 
+## Knowledge graph, reward-design methodology, and the ROS 2 boundary
+
+A new textbook chapter consolidates the supplemented scripts, three-machine logs and acceptance records into three diagrams and four tables:
+
+- **Panoramic knowledge graph** — assets (task configs, reward implementations, experiment scripts) → three-machine training → record artifacts (TensorBoard, `metrics.jsonl`, audit patrol) → independent evaluation & gating → archive sync, with the failure-correction feedback edge.
+- **Nine-step training-acceptance flow** — task contract → config registration → `started`/`trained`/`completed` state flags → gated evaluation → corrective retraining (warm-start / bounded residual / reset-geometry fix) → rsync-verified archival.
+- **Reward design: how to design v1 and how to fix it** — a four-role item taxonomy (main objective / posture prior / regularizer / constraint), σ and weight calibration by "per-second contribution", a five-question diagnostic chain (enough steps? signal arrived? signal honest? signal strong? observation supports it?), and four worked failure→fix case studies with the full reasoning trail (frozen-gradient running, vanishing get-up signal, half-squat local optimum, roll-cheating dance metric).
+- **Reward landing flow + version genealogy** — from contract to one-line config weights in `env_cfgs.py` (dance v1→v3b, get-up v3→v7b), with the launch-cost / supported-progress / beat-alignment math, and a pre-flight gradient checklist.
+- **The ROS 2 boundary** — this repo is deliberately the *training side* and stops at `policy.onnx` + normalization stats; ROS 2 owns perception ingest, `ros2_control` real-time loops and MoveIt 2 orchestration on the real G1. The chapter maps every Sim2Real design (50 Hz position targets, asymmetric actor-critic, domain randomization) to its ROS 2 counterpart, and cross-references the companion ROS 2 textbook.
+
+[Read the PDF](docs/experiment_report.pdf) · [Chapter source](docs/knowledge_reward.tex) · [Reward implementations](custom_tasks/mdp/rewards.py) · [Config genealogy](custom_tasks/config/g1/env_cfgs.py)
+
 The [batch launcher](scripts/comparison/orchestration/run_g1_comparison_approved.sh) accepts the project root in `G1_EXPERIMENT_ROOT`. For the benchmark dance and get-up jobs, set `G1_TASK_OVERRIDE` to the V3 dance or V7 get-up ID listed above and `G1_REVIEW_PATH` to the accepted refinement marker. The [audit script](scripts/comparison/orchestration/audit.py) reads run progress and GPU samples from the comparison log directory.
 
 ## Video comparison gallery
